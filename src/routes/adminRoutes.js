@@ -866,14 +866,36 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
 });
 
 router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
     try {
+        // 1. Check for active child records before soft-deleting
+        const { count: salesCount, error: salesError } = await supabase
+            .from('salesdetail')
+            .select('*', { count: 'exact', head: true })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false);
+
+        if (salesError && salesError.code !== '42P01') throw salesError;
+
+        if ((salesCount || 0) > 0) {
+            return res.status(409).json({
+                error: `[409 CONFLICT] ACTIVE_CHILDREN_EXIST: Cannot soft-delete product "${prodcode}" due to ${salesCount} active salesdetail record(s).`
+            });
+        }
+
+        // 2. Soft-delete only (never hard DELETE)
         const { data: product, error } = await supabase
             .from('product')
             .update({ is_deleted: true })
-            .eq('prodcode', req.params.prodcode)
+            .eq('prodcode', prodcode)
             .eq('is_deleted', false)
             .select('prodcode')
             .maybeSingle();
+
         if (error) throw error;
         if (!product) return res.status(404).json({ error: 'Product not found.' });
 
@@ -881,6 +903,66 @@ router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', '
     } catch (err) {
         console.error('Error deleting product:', err.message);
         res.status(500).json({ error: 'Failed to delete product: ' + err.message });
+    }
+});
+
+router.patch('/product/:prodcode/restore', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
+    try {
+        const { data: target, error: targetError } = await supabase
+            .from('product')
+            .select('prodcode, is_deleted')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+
+        if (targetError) throw targetError;
+        if (!target) {
+            return res.status(404).json({ error: `Product "${prodcode}" not found.` });
+        }
+        if (!target.is_deleted) {
+            return res.status(400).json({ error: `Product "${prodcode}" is already active.` });
+        }
+
+        // Guardrail: block restore if an active product already uses this code
+        const { data: activeDup, error: dupError } = await supabase
+            .from('product')
+            .select('prodcode')
+            .ilike('prodcode', prodcode)
+            .eq('is_deleted', false)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+        if (activeDup) {
+            return res.status(409).json({
+                error: `Cannot restore "${prodcode}" because an active product with that code already exists.`
+            });
+        }
+
+        const { data: restored, error: restoreError } = await supabase
+            .from('product')
+            .update({ is_deleted: false })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', true)
+            .select('prodcode, description, unit, is_deleted')
+            .maybeSingle();
+
+        if (restoreError) throw restoreError;
+        if (!restored) {
+            return res.status(404).json({ error: `Inactive product "${prodcode}" could not be restored.` });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Product "${prodcode}" restored to active status.`,
+            product: restored
+        });
+    } catch (err) {
+        console.error('Error restoring product:', err.message);
+        return res.status(500).json({ error: 'Failed to restore product: ' + err.message });
     }
 });
 

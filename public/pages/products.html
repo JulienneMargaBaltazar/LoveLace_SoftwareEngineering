@@ -362,48 +362,103 @@
             }
         }
 
-        function renderProductTable(products) {
-            const tbody = document.getElementById('productTableBody');
-            if (!tbody) return;
+        async function handleRestoreProduct(encodedProdCode) {
+        const prodcode = decodeURIComponent(encodedProdCode);
 
-            if (!Array.isArray(products) || products.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No product records found.</td></tr>`;
-                return;
+         try {
+            const res = await fetch(`/api/admin/product/${encodeURIComponent(prodcode)}/restore`, {
+            method: 'PATCH'
+            });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+            alert(data.error || `Failed to restore product "${prodcode}".`);
+            return;
             }
 
-            tbody.innerHTML = products.map(product => {
-                const prodcode = product.prodcode || product.code || 'N/A';
-                const description = product.description || product.prodname || 'N/A';
-                const unit = product.unit || 'N/A';
-                const rawPrice = product.active_price ?? product.unitprice ?? product.price;
-                const priceDisplay = (rawPrice === null || rawPrice === undefined || rawPrice === '' || !Number.isFinite(Number(rawPrice)))
-                    ? 'No active price'
-                    : Number(rawPrice).toFixed(2);
-                const isInactive = !!(product.is_deleted || product.status === 'Inactive' || product.status === 'inactive' || product.is_blocked);
-                const stamp = product.stamp || product.updated_at || product.created_at || 'N/A';
-
-                return `
-                    <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
-                        <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${escapeHtml(String(prodcode))}</td>
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(String(description))}</td>
-                        <td class="py-4 px-6 text-xs text-gray-600 align-middle">${escapeHtml(String(unit))}</td>
-                        <td class="py-4 px-6 font-mono text-xs font-semibold ${priceDisplay === 'No active price' ? 'text-amber-600' : 'text-gray-800'} align-middle">${escapeHtml(priceDisplay)}</td>
-                        <td class="py-4 px-6 align-middle">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
-                                <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${isInactive ? 'Inactive' : 'Active'}
-                            </span>
-                        </td>
-                        <td class="py-4 px-6 text-xs text-gray-500 font-mono align-middle">${escapeHtml(String(stamp))}</td>
-                        <td class="py-4 px-6 text-right align-middle">
-                            <div class="inline-flex items-center gap-2 justify-end">
-                                <button type="button" onclick="openProductModal('${escapeHtml(String(prodcode))}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
-                                <button type="button" onclick="deleteProduct('${escapeHtml(String(prodcode))}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
-                            </div>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+        if (typeof fetchProductDirectory === 'function') {
+            await fetchProductDirectory(currentPage || 1);
         }
+        } catch (err) {
+        console.error('Restore error:', err);
+        alert('Error restoring product: ' + err.message);
+        }
+        }
+        function renderProductRowActions(product) {
+        const isDeleted = Boolean(product.is_deleted) || product.status === 'inactive';
+        const encodedCode = encodeURIComponent(product.prodcode);
+
+        if (isDeleted) {
+        return `
+            <button type="button" onclick="handleRestoreProduct('${encodedCode}')"
+                class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-xs font-semibold transition">
+                Restore
+            </button>
+        `;
+        }
+
+        return `
+        <div class="flex items-center justify-end gap-1.5">
+            <button type="button" onclick="openEditProductModal('${encodedCode}')"
+                class="px-2.5 py-1 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded text-xs font-semibold transition">
+                Edit
+            </button>
+            <button type="button" onclick="handleSoftDeleteProduct('${encodedCode}')"
+                class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-semibold transition">
+                Delete
+            </button>
+        </div>
+            `;
+        }
+
+       function renderProductTable(products) {
+    const tbody = document.getElementById('productTableBody');
+    if (!tbody) return;
+
+    if (!Array.isArray(products) || products.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No product records found.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = products.map(product => {
+        const prodcode = product.prodcode || product.code || 'N/A';
+        const description = product.description || product.prodname || 'N/A';
+        const unit = product.unit || 'N/A';
+        const rawPrice = product.active_price ?? product.unitprice ?? product.price;
+        const priceDisplay = (rawPrice === null || rawPrice === undefined || rawPrice === '' || !Number.isFinite(Number(rawPrice)))
+            ? 'No active price'
+            : Number(rawPrice).toFixed(2);
+        const isInactive = !!(product.is_deleted || product.status === 'Inactive' || product.status === 'inactive' || product.is_blocked);
+        const stamp = product.stamp || product.updated_at || product.created_at || 'N/A';
+        const safeCode = escapeHtml(String(prodcode));
+        const encodedCode = encodeURIComponent(String(prodcode));
+
+        const actionButtons = isInactive
+            ? `<button type="button" onclick="handleRestoreProduct('${encodedCode}')" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-xs font-semibold transition" title="Restore">Restore</button>`
+            : `
+                <div class="inline-flex items-center gap-2 justify-end">
+                    <button type="button" onclick="openProductModal('${safeCode}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
+                    <button type="button" onclick="deleteProduct('${safeCode}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
+                </div>
+            `;
+
+        return `
+            <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
+                <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${safeCode}</td>
+                <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(String(description))}</td>
+                <td class="py-4 px-6 text-xs text-gray-600 align-middle">${escapeHtml(String(unit))}</td>
+                <td class="py-4 px-6 font-mono text-xs font-semibold ${priceDisplay === 'No active price' ? 'text-amber-600' : 'text-gray-800'} align-middle">${escapeHtml(priceDisplay)}</td>
+                <td class="py-4 px-6 align-middle">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
+                        <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${isInactive ? 'Inactive' : 'Active'}
+                    </span>
+                </td>
+                <td class="py-4 px-6 text-xs text-gray-500 font-mono align-middle">${escapeHtml(String(stamp))}</td>
+                <td class="py-4 px-6 text-right align-middle">${actionButtons}</td>
+            </tr>
+        `;
+    }).join('');
+}
 
         function switchProductTab(tab, event) {
             currentTab = tab;
