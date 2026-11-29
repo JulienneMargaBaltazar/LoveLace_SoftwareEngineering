@@ -906,6 +906,66 @@ router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', '
     }
 });
 
+router.patch('/product/:prodcode/restore', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
+    try {
+        const { data: target, error: targetError } = await supabase
+            .from('product')
+            .select('prodcode, is_deleted')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+
+        if (targetError) throw targetError;
+        if (!target) {
+            return res.status(404).json({ error: `Product "${prodcode}" not found.` });
+        }
+        if (!target.is_deleted) {
+            return res.status(400).json({ error: `Product "${prodcode}" is already active.` });
+        }
+
+        // Guardrail: block restore if an active product already uses this code
+        const { data: activeDup, error: dupError } = await supabase
+            .from('product')
+            .select('prodcode')
+            .ilike('prodcode', prodcode)
+            .eq('is_deleted', false)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+        if (activeDup) {
+            return res.status(409).json({
+                error: `Cannot restore "${prodcode}" because an active product with that code already exists.`
+            });
+        }
+
+        const { data: restored, error: restoreError } = await supabase
+            .from('product')
+            .update({ is_deleted: false })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', true)
+            .select('prodcode, description, unit, is_deleted')
+            .maybeSingle();
+
+        if (restoreError) throw restoreError;
+        if (!restored) {
+            return res.status(404).json({ error: `Inactive product "${prodcode}" could not be restored.` });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Product "${prodcode}" restored to active status.`,
+            product: restored
+        });
+    } catch (err) {
+        console.error('Error restoring product:', err.message);
+        return res.status(500).json({ error: 'Failed to restore product: ' + err.message });
+    }
+});
+
 // ---------------------------------------------------------
 // HUMAN RESOURCES ROUTES
 // ---------------------------------------------------------

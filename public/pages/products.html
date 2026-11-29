@@ -361,6 +361,29 @@
                 }
             }
         }
+
+        async function handleRestoreProduct(encodedProdCode) {
+        const prodcode = decodeURIComponent(encodedProdCode);
+
+         try {
+            const res = await fetch(`/api/admin/product/${encodeURIComponent(prodcode)}/restore`, {
+            method: 'PATCH'
+            });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok) {
+            alert(data.error || `Failed to restore product "${prodcode}".`);
+            return;
+            }
+
+        if (typeof fetchProductDirectory === 'function') {
+            await fetchProductDirectory(currentPage || 1);
+        }
+        } catch (err) {
+        console.error('Restore error:', err);
+        alert('Error restoring product: ' + err.message);
+        }
+        }
         function renderProductRowActions(product) {
         const isDeleted = Boolean(product.is_deleted) || product.status === 'inactive';
         const encodedCode = encodeURIComponent(product.prodcode);
