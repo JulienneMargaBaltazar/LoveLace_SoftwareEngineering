@@ -631,28 +631,119 @@ router.patch('/customers/:custno/status', requireAuth, requireModuleRight('custo
 // ---------------------------------------------------------
 // PRODUCT MANAGEMENT ROUTES
 // ---------------------------------------------------------
+const TODAY_ISO = () => new Date().toISOString().slice(0, 10);
 
-router.get('/product', requireAuth, async (req, res) => {
-    try {
-        const [productsRes, pricesRes] = await Promise.all([
-            supabase.from('product').select('prodcode, description, unit').eq('is_deleted', false).order('prodcode'),
-            supabase.from('pricehist_active').select('prodcode, unitprice')
-        ]);
-        if (productsRes.error) throw productsRes.error;
-        if (pricesRes.error) throw pricesRes.error;
+router.get(
+    '/products',
+    requireAuth,
+    async (req, res) => {
+        const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+        const unit = typeof req.query.unit === 'string' ? req.query.unit.trim() : '';
+        const status = String(req.query.status || 'active').toLowerCase();
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 10));
+        const from = (page - 1) * pageSize;
+        const to = from + pageSize - 1;
+        const today = TODAY_ISO();
 
-        const prices = Object.fromEntries((pricesRes.data || []).map(price => [price.prodcode, price.unitprice]));
-        res.status(200).json({
-            products: (productsRes.data || []).map(product => ({
-                ...product,
-                unitprice: prices[product.prodcode] ?? null
-            }))
-        });
-    } catch (err) {
-        console.error('Error fetching products:', err.message);
-        res.status(500).json({ error: 'Failed to load product records: ' + err.message });
+        try {
+            let query = supabase
+                .from('product')
+                .select('prodcode, description, unit, is_deleted', { count: 'exact' });
+
+            // Exclude soft-deleted products by default unless explicitly requested
+            if (status === 'deleted' || status === 'archived') {
+                query = query.eq('is_deleted', true);
+            } else if (status !== 'all') {
+                query = query.eq('is_deleted', false);
+            }
+
+            // Case-insensitive search on product code or description
+            if (q) {
+                const escaped = q.replace(/[%_,]/g, '');
+                query = query.or(`prodcode.ilike.%${escaped}%,description.ilike.%${escaped}%`);
+            }
+
+            // Unit of measure filter
+            if (unit && unit.toLowerCase() !== 'all') {
+                query = query.ilike('unit', unit);
+            }
+
+            const { data: products, error: prodError, count } = await query
+                .order('prodcode', { ascending: true })
+                .range(from, to);
+
+            if (prodError) throw prodError;
+
+            const totalCount = count ?? (products ? products.length : 0);
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+
+            if (!products || products.length === 0) {
+                return res.status(200).json({
+                    products: [],
+                    pagination: {
+                        page,
+                        pageSize,
+                        totalCount: 0,
+                        totalPages: 1,
+                        hasNextPage: false,
+                        hasPrevPage: page > 1
+                    }
+                });
+            }
+
+            // Single batch query for active prices from pricehist (no N+1)
+            const prodCodes = products.map(p => p.prodcode);
+            const { data: priceRows, error: priceError } = await supabase
+                .from('pricehist')
+                .select('prodcode, unitprice, effdate, is_deleted')
+                .in('prodcode', prodCodes)
+                .lte('effdate', today);
+
+            if (priceError) throw priceError;
+
+            // Pick the latest effective price per product as of today
+            const activePriceByProd = new Map();
+            for (const row of priceRows || []) {
+                if (row.is_deleted === true) continue;
+
+                const current = activePriceByProd.get(row.prodcode);
+                if (!current || String(row.effdate) > String(current.effdate)) {
+                    activePriceByProd.set(row.prodcode, row);
+                }
+            }
+
+            const enriched = products.map(p => {
+                const activePriceRow = activePriceByProd.get(p.prodcode);
+                const rawPrice = activePriceRow?.unitprice;
+                const hasPrice = rawPrice !== null && rawPrice !== undefined && Number.isFinite(Number(rawPrice));
+                const isArchived = Boolean(p.is_deleted);
+
+                return {
+                    ...p,
+                    status: isArchived ? 'Inactive' : 'Active',
+                    active_price: hasPrice ? Number(rawPrice) : null,
+                    price_label: hasPrice ? Number(rawPrice).toFixed(2) : 'No active price'
+                };
+            });
+
+            return res.status(200).json({
+                products: enriched,
+                pagination: {
+                    page,
+                    pageSize,
+                    totalCount,
+                    totalPages,
+                    hasNextPage: page < totalPages,
+                    hasPrevPage: page > 1
+                }
+            });
+        } catch (err) {
+            console.error('Error loading product catalog:', err.message);
+            return res.status(500).json({ error: 'Failed to load products: ' + err.message });
+        }
     }
-});
+);
 
 router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
     const { prodcode, description, unit, unitprice } = req.body;
@@ -673,7 +764,7 @@ router.post('/product', requireAuth, requireModuleRight('product', 'add-product'
         const { error: priceError } = await supabase.from('pricehist').insert({
             prodcode: prodcode.trim(),
             unitprice: price,
-            effdate: new Date().toISOString().slice(0, 10),
+            effdate: TODAY_ISO(),
             is_deleted: false
         });
         if (priceError) throw priceError;
@@ -707,7 +798,7 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
         const { error: priceError } = await supabase.from('pricehist').insert({
             prodcode,
             unitprice: price,
-            effdate: new Date().toISOString().slice(0, 10),
+            effdate: TODAY_ISO(),
             is_deleted: false
         });
         if (priceError) throw priceError;
