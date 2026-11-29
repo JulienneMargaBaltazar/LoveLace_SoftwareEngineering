@@ -866,14 +866,36 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
 });
 
 router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
     try {
+        // 1. Check for active child records before soft-deleting
+        const { count: salesCount, error: salesError } = await supabase
+            .from('salesdetail')
+            .select('*', { count: 'exact', head: true })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false);
+
+        if (salesError && salesError.code !== '42P01') throw salesError;
+
+        if ((salesCount || 0) > 0) {
+            return res.status(409).json({
+                error: `[409 CONFLICT] ACTIVE_CHILDREN_EXIST: Cannot soft-delete product "${prodcode}" due to ${salesCount} active salesdetail record(s).`
+            });
+        }
+
+        // 2. Soft-delete only (never hard DELETE)
         const { data: product, error } = await supabase
             .from('product')
             .update({ is_deleted: true })
-            .eq('prodcode', req.params.prodcode)
+            .eq('prodcode', prodcode)
             .eq('is_deleted', false)
             .select('prodcode')
             .maybeSingle();
+
         if (error) throw error;
         if (!product) return res.status(404).json({ error: 'Product not found.' });
 
