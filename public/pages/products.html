@@ -205,43 +205,54 @@
 </div>
     </main>
 
-    <!-- Product Form Modal (Add / Edit) -->
-    <div id="productModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-md overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                <h3 id="modalTitle" class="font-bold text-gray-900 text-base">Add New Product</h3>
-                <button onclick="closeProductModal()" class="text-gray-400 hover:text-gray-600 transition">
-                    <i class="fa-solid fa-xmark text-lg"></i>
+<!-- Product Form Modal (Add / Edit) -->
+<div id="productModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-md overflow-hidden">
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 id="modalTitle" class="font-bold text-gray-900 text-base">Add New Product</h3>
+            <button type="button" onclick="closeProductModal()" class="text-gray-400 hover:text-gray-600 transition">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+        <form id="productForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
+            <input type="hidden" id="modalOriginalProdCode">
+            <div>
+                <label for="prodcode" class="block text-xs font-semibold text-gray-700 mb-1">Product Code *</label>
+                <input type="text" id="prodcode" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+            </div>
+            <div>
+                <label for="description" class="block text-xs font-semibold text-gray-700 mb-1">Description *</label>
+                <textarea id="description" rows="2" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"></textarea>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label for="unit" class="block text-xs font-semibold text-gray-700 mb-1">Unit *</label>
+                    <select id="unit" name="unit" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <option value="" disabled selected>Select unit</option>
+                        <option value="ea">ea</option>
+                        <option value="pc">pc</option>
+                    </select>
+                </div>
+                <div>
+                    <label id="priceLabel" for="unitprice" class="block text-xs font-semibold text-gray-700 mb-1">Initial Price *</label>
+                    <input type="number" id="unitprice" name="unitprice" step="0.01" min="0" required placeholder="0.00"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                </div>
+            </div>
+            <div id="modalFormError" class="text-xs text-red-600 font-medium"></div>
+            <div class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100">
+                <button id="cancelModalBtn" type="button" onclick="closeProductModal()"
+                    class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-md">
+                    Cancel
+                </button>
+                <button id="saveProductBtn" type="submit"
+                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md">
+                    Save Product
                 </button>
             </div>
-            <form id="productForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
-                <input type="hidden" id="modalOriginalProdCode">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Product Code *</label>
-                    <input type="text" id="prodcode" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 mb-1">Description *</label>
-                    <textarea id="description" rows="2" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"></textarea>
-                </div>
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Unit *</label>
-                        <input type="text" id="unit" placeholder="e.g. pcs, box, kg" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 mb-1">Unit Price *</label>
-                        <input type="number" step="0.01" id="unitprice" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    </div>
-                </div>
-                <div id="modalFormError" class="text-xs text-red-600 font-medium"></div>
-                <div class="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
-                    <button type="button" onclick="closeProductModal()" class="px-4 py-2 border border-gray-300 text-gray-700 text-xs font-semibold rounded-md hover:bg-gray-50 transition">Cancel</button>
-                    <button type="submit" id="saveProductBtn" class="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-md hover:bg-blue-700 transition">Save Product</button>
-                </div>
-            </form>
-        </div>
+        </form>
     </div>
+</div>
 
     <!-- Script Logic -->
     <script>
