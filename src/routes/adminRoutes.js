@@ -636,7 +636,6 @@ const TODAY_ISO = () => new Date().toISOString().slice(0, 10);
 router.get(
     '/products',
     requireAuth,
-    requireModuleRight('product', 'view-product'),
     async (req, res) => {
         const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
         const unit = typeof req.query.unit === 'string' ? req.query.unit.trim() : '';
