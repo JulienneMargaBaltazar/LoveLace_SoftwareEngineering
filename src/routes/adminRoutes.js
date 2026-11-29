@@ -745,29 +745,59 @@ router.get(
     }
 );
 
+const ALLOWED_UNITS = ['ea', 'pc'];
+
+function parseValidUnit(rawUnit) {
+    if (typeof rawUnit !== 'string') return null;
+    const cleaned = rawUnit.trim().toLowerCase();
+    return ALLOWED_UNITS.includes(cleaned) ? cleaned : null;
+}
+
 router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
     const { prodcode, description, unit, unitprice } = req.body;
+    const cleanCode = typeof prodcode === 'string' ? prodcode.trim() : '';
+    const cleanDesc = typeof description === 'string' ? description.trim() : '';
+    const validUnit = parseValidUnit(unit);
     const price = Number(unitprice);
-    if (!prodcode?.trim() || !description?.trim() || !unit?.trim() || !Number.isFinite(price) || price < 0) {
-        return res.status(400).json({ error: 'Product code, description, unit, and a valid non-negative price are required.' });
+
+    if (!cleanCode || !cleanDesc || !validUnit || !Number.isFinite(price) || price < 0) {
+        return res.status(400).json({
+            error: `Product code, description, valid unit (${ALLOWED_UNITS.join(', ')}), and a non-negative price are required.`
+        });
     }
 
     try {
-        const { error: productError } = await supabase.from('product').insert({
-            prodcode: prodcode.trim(),
-            description: description.trim(),
-            unit: unit.trim(),
-            is_deleted: false
-        });
-        if (productError) throw productError;
+        const { data: existingActive, error: dupError } = await supabase
+            .from('product')
+            .select('prodcode')
+            .ilike('prodcode', cleanCode)
+            .eq('is_deleted', false)
+            .maybeSingle();
 
-        const { error: priceError } = await supabase.from('pricehist').insert({
-            prodcode: prodcode.trim(),
-            unitprice: price,
-            effdate: TODAY_ISO(),
-            is_deleted: false
+        if (dupError) throw dupError;
+        if (existingActive) {
+            return res.status(409).json({
+                error: `Product code "${cleanCode}" already exists.`
+            });
+        }
+
+        const { error: rpcError } = await supabase.rpc('create_product_with_price', {
+            p_prodcode: cleanCode,
+            p_description: cleanDesc,
+            p_unit: validUnit,
+            p_unitprice: price,
+            p_effdate: TODAY_ISO()
         });
-        if (priceError) throw priceError;
+
+        if (rpcError) {
+            if (rpcError.code === '23505' || String(rpcError.message).includes('DUPLICATE_ACTIVE_PRODUCT')) {
+                return res.status(409).json({ error: `Product code "${cleanCode}" already exists.` });
+            }
+            if (rpcError.code === '23514' || rpcError.code === '22P02') {
+                return res.status(400).json({ error: 'Invalid unit or product data.' });
+            }
+            throw rpcError;
+        }
 
         res.status(201).json({ success: true, message: 'Product created successfully.' });
     } catch (err) {
@@ -777,31 +807,56 @@ router.post('/product', requireAuth, requireModuleRight('product', 'add-product'
 });
 
 router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
-    const { prodcode } = req.params;
+    const cleanCode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     const { description, unit, unitprice } = req.body;
-    const price = Number(unitprice);
-    if (!description?.trim() || !unit?.trim() || !Number.isFinite(price) || price < 0) {
-        return res.status(400).json({ error: 'Description, unit, and a valid non-negative price are required.' });
+    const cleanDesc = typeof description === 'string' ? description.trim() : '';
+    const validUnit = parseValidUnit(unit);
+    const hasPriceInput = unitprice !== undefined && unitprice !== '';
+    const price = hasPriceInput ? Number(unitprice) : null;
+
+    if (!cleanCode || !cleanDesc || !validUnit) {
+        return res.status(400).json({
+            error: `Description and a valid unit (${ALLOWED_UNITS.join(', ')}) are required.`
+        });
+    }
+    if (hasPriceInput && (!Number.isFinite(price) || price < 0)) {
+        return res.status(400).json({ error: 'Unit price must be a valid non-negative number.' });
     }
 
     try {
         const { data: product, error: productError } = await supabase
             .from('product')
-            .update({ description: description.trim(), unit: unit.trim() })
-            .eq('prodcode', prodcode)
+            .update({ description: cleanDesc, unit: validUnit })
+            .eq('prodcode', cleanCode)
             .eq('is_deleted', false)
             .select('prodcode')
             .maybeSingle();
-        if (productError) throw productError;
+
+        if (productError) {
+            if (productError.code === '23514') {
+                return res.status(400).json({ error: 'Invalid unit value for product.' });
+            }
+            throw productError;
+        }
+
         if (!product) return res.status(404).json({ error: 'Product not found.' });
 
-        const { error: priceError } = await supabase.from('pricehist').insert({
-            prodcode,
-            unitprice: price,
-            effdate: TODAY_ISO(),
-            is_deleted: false
-        });
-        if (priceError) throw priceError;
+        if (hasPriceInput) {
+            const today = TODAY_ISO();
+            const { error: priceError } = await supabase
+                .from('pricehist')
+                .upsert(
+                    {
+                        prodcode: cleanCode,
+                        unitprice: price,
+                        effdate: today,
+                        is_deleted: false
+                    },
+                    { onConflict: 'prodcode,effdate' }
+                );
+
+            if (priceError) throw priceError;
+        }
 
         res.status(200).json({ success: true, message: 'Product updated successfully.' });
     } catch (err) {
