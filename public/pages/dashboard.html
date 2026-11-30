@@ -422,15 +422,22 @@
         }
 
         async function loadLiveMetricsAndCharts() {
-            const [sales, customers, products] = await Promise.all([
-                safeFetchList('/api/admin/sales', ['sales']),
-                safeFetchList('/api/admin/customers', ['customers']),
-                safeFetchList('/api/admin/products', ['products']).then(r => r.length ? r : safeFetchList('/api/products', ['products']))
+            const [salesRes, customersRes, productsRes] = await Promise.all([
+                safeFetchCollection('/api/admin/sales', ['sales'], 100),
+                safeFetchCollection('/api/admin/customers?status=active', ['customers'], 100),
+                safeFetchCollection('/api/admin/products?status=active', ['products'], 100).then(r =>
+                    r.items.length || r.totalCount ? r : safeFetchCollection('/api/products?status=active', ['products'], 100)
+                )
             ]);
+
+            const sales = salesRes.items;
+            const customers = customersRes.items;
 
             cachedSalesData = sales;
 
             const totalRevenue = sales.reduce((sum, s) => sum + (Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0), 0);
+            const totalCustomers = customersRes.totalCount;
+            const totalProducts = productsRes.totalCount;
             const activeCustomers = customers.filter(c => !(c.is_blocked || c.status === 'blocked')).length;
             const pendingOrInactive = sales.filter(s => {
                 const st = String(s.status || '').toLowerCase();
@@ -438,10 +445,10 @@
             }).length;
 
             document.getElementById('kpiRevenue').innerText = '$' + totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            document.getElementById('kpiSalesCount').innerText = `${sales.length} sales`;
-            document.getElementById('kpiCustomers').innerText = customers.length.toLocaleString();
-            document.getElementById('kpiActiveCustomers').innerText = `${activeCustomers} active`;
-            document.getElementById('kpiProducts').innerText = products.length.toLocaleString();
+            document.getElementById('kpiSalesCount').innerText = ${sales.length} sales;
+            document.getElementById('kpiCustomers').innerText = totalCustomers.toLocaleString();
+            document.getElementById('kpiActiveCustomers').innerText = ${activeCustomers} active;
+            document.getElementById('kpiProducts').innerText = totalProducts.toLocaleString();
             document.getElementById('kpiPendingSales').innerText = pendingOrInactive.toLocaleString();
 
             renderRevenueLineChart(sales, 'year');
@@ -643,3 +650,4 @@ window.addEventListener('resize', () => { Object.values(Chart.instances || {}).f
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
+
