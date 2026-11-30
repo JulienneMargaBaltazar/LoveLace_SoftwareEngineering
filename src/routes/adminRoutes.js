@@ -627,21 +627,433 @@ router.patch('/customers/:custno/status', requireAuth, requireModuleRight('custo
         res.status(500).json({ error: 'Failed to update status: ' + err.message });
     }
 });
-
 // ---------------------------------------------------------
-// PRODUCT MANAGEMENT ROUTES
+// PRODUCT MANAGEMENT & PRICE HISTORY ROUTES
 // ---------------------------------------------------------
 const TODAY_ISO = () => new Date().toISOString().slice(0, 10);
+const ALLOWED_UNITS = ['ea', 'pc'];
+const POS_DECIMAL_REGEX = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseValidUnit(rawUnit) {
+    if (typeof rawUnit !== 'string') return null;
+    const cleaned = rawUnit.trim().toLowerCase();
+    return ALLOWED_UNITS.includes(cleaned) ? cleaned : null;
+}
+
+function normalizePositiveDecimal(raw) {
+    if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+    const str = String(raw).trim();
+    if (!POS_DECIMAL_REGEX.test(str)) return null;
+
+    const [whole = '0', frac = ''] = str.split('.');
+    const scaled = BigInt(whole || '0') * 10000n + BigInt(frac.padEnd(4, '0'));
+    if (scaled <= 0n) return null;
+
+    return str.startsWith('.') ? `0${str}` : str;
+}
+
+function normalizeIsoDate(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!ISO_DATE_REGEX.test(trimmed)) return null;
+    const check = new Date(`${trimmed}T00:00:00Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== trimmed) {
+        return null;
+    }
+    return trimmed;
+}
+
+function hasEditPriceRight(req) {
+    const roleId = Number(req.user?.roleId ?? req.session?.roleId ?? 0);
+    if (roleId === 1 || roleId === 2) return true;
+
+    const rights =
+        req.moduleRights ||
+        req.user?.permissions ||
+        req.session?.permissions ||
+        [];
+
+    return Array.isArray(rights) && (rights.includes('edit-price') || rights.includes('product:edit-price'));
+}
+
+async function getActiveProductOrError(prodcode) {
+    const { data, error } = await supabase
+        .from('product')
+        .select('prodcode, is_deleted')
+        .eq('prodcode', prodcode)
+        .maybeSingle();
+
+    if (error) throw error;
+    if (!data) {
+        return { ok: false, status: 404, error: `Product "${prodcode}" not found.` };
+    }
+    if (data.is_deleted) {
+        return {
+            ok: false,
+            status: 409,
+            error: `Cannot modify price history for soft-deleted product "${prodcode}".`
+        };
+    }
+    return { ok: true, product: data };
+}
+
+router.get('/product', requireAuth, async (req, res) => {
+    try {
+        const [productsRes, pricesRes] = await Promise.all([
+            supabase.from('product').select('prodcode, description, unit').eq('is_deleted', false).order('prodcode'),
+            supabase.from('pricehist_active').select('prodcode, unitprice')
+        ]);
+        if (productsRes.error) throw productsRes.error;
+        if (pricesRes.error) throw pricesRes.error;
+
+        const prices = Object.fromEntries((pricesRes.data || []).map(price => [price.prodcode, price.unitprice]));
+        res.status(200).json({
+            products: (productsRes.data || []).map(product => ({
+                ...product,
+                unitprice: prices[product.prodcode] ?? null
+            }))
+        });
+    } catch (err) {
+        console.error('Error fetching products:', err.message);
+        res.status(500).json({ error: 'Failed to load product records: ' + err.message });
+    }
+});
+
+router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
+    const { prodcode, description, unit, unitprice, effdate } = req.body;
+    const validUnit = parseValidUnit(unit);
+    const decimalPrice = normalizePositiveDecimal(unitprice);
+    const effectiveDate = effdate ? normalizeIsoDate(effdate) : TODAY_ISO();
+
+    if (!prodcode?.trim() || !description?.trim() || !validUnit || !decimalPrice) {
+        return res.status(400).json({
+            error: 'Product code, description, valid unit (ea, pc), and a positive price (> 0) are required.'
+        });
+    }
+    if (!effectiveDate) {
+        return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
+    }
+
+    try {
+        const { error: productError } = await supabase.from('product').insert({
+            prodcode: prodcode.trim(),
+            description: description.trim(),
+            unit: validUnit,
+            is_deleted: false
+        });
+        if (productError) throw productError;
+
+        const { error: priceError } = await supabase.from('pricehist').insert({
+            prodcode: prodcode.trim(),
+            unitprice: decimalPrice,
+            effdate: effectiveDate,
+            is_deleted: false
+        });
+        if (priceError) throw priceError;
+
+        res.status(201).json({ success: true, message: 'Product created successfully.' });
+    } catch (err) {
+        console.error('Error creating product:', err.message);
+        res.status(500).json({ error: 'Failed to create product: ' + err.message });
+    }
+});
+
+router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
+    const { prodcode } = req.params;
+    const { description, unit, unitprice, effdate } = req.body;
+    const validUnit = parseValidUnit(unit);
+
+    if (!description?.trim() || !validUnit) {
+        return res.status(400).json({ error: 'Description and a valid unit (ea, pc) are required.' });
+    }
+
+    try {
+        const check = await getActiveProductOrError(prodcode);
+        if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+        const { error: productError } = await supabase
+            .from('product')
+            .update({ description: description.trim(), unit: validUnit })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false);
+        if (productError) throw productError;
+
+        if (unitprice !== undefined && unitprice !== '') {
+            const decimalPrice = normalizePositiveDecimal(unitprice);
+            if (!decimalPrice) {
+                return res.status(400).json({ error: 'Unit price must be a positive decimal amount (> 0).' });
+            }
+            const effectiveDate = effdate ? normalizeIsoDate(effdate) : TODAY_ISO();
+            if (!effectiveDate) {
+                return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
+            }
+
+            const { error: priceError } = await supabase.from('pricehist').insert({
+                prodcode,
+                unitprice: decimalPrice,
+                effdate: effectiveDate,
+                is_deleted: false
+            });
+
+            if (priceError) {
+                if (priceError.code === '23505') {
+                    return res.status(409).json({
+                        error: `Conflict: A price entry for ${prodcode} on ${effectiveDate} already exists.`
+                    });
+                }
+                throw priceError;
+            }
+        }
+
+        res.status(200).json({ success: true, message: 'Product updated successfully.' });
+    } catch (err) {
+        console.error('Error updating product:', err.message);
+        res.status(500).json({ error: 'Failed to update product: ' + err.message });
+    }
+});
+
+router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
+    try {
+        const { data: product, error } = await supabase
+            .from('product')
+            .update({ is_deleted: true })
+            .eq('prodcode', req.params.prodcode)
+            .eq('is_deleted', false)
+            .select('prodcode')
+            .maybeSingle();
+        if (error) throw error;
+        if (!product) return res.status(404).json({ error: 'Product not found.' });
+
+        res.status(200).json({ success: true, message: 'Product deleted successfully.' });
+    } catch (err) {
+        console.error('Error deleting product:', err.message);
+        res.status(500).json({ error: 'Failed to delete product: ' + err.message });
+    }
+});
+
+// GET /api/admin/product/:prodcode/prices
+router.get('/product/:prodcode/prices', requireAuth, async (req, res) => {
+    const { prodcode } = req.params;
+    try {
+        const [productRes, historyRes, activeRes] = await Promise.all([
+            supabase.from('product').select('prodcode, description, unit, is_deleted').eq('prodcode', prodcode).maybeSingle(),
+            supabase.from('pricehist')
+                .select('prodcode, effdate, unitprice')
+                .eq('prodcode', prodcode)
+                .eq('is_deleted', false)
+                .order('effdate', { ascending: false }),
+            supabase.from('pricehist_active')
+                .select('unitprice, effdate')
+                .eq('prodcode', prodcode)
+                .maybeSingle()
+        ]);
+
+        if (productRes.error) throw productRes.error;
+        if (historyRes.error) throw historyRes.error;
+        if (activeRes.error) throw activeRes.error;
+        if (!productRes.data) return res.status(404).json({ error: 'Product not found.' });
+
+        const today = TODAY_ISO();
+        const activeEffDate = activeRes.data?.effdate || null;
+
+        const prices = (historyRes.data || []).map(row => ({
+            prodcode: row.prodcode,
+            effdate: row.effdate,
+            unitprice: row.unitprice,
+            status: row.effdate === activeEffDate
+                ? 'Active'
+                : (row.effdate > today ? 'Scheduled' : 'Historical')
+        }));
+
+        res.status(200).json({
+            product: productRes.data,
+            currentPrice: activeRes.data || null,
+            prices
+        });
+    } catch (err) {
+        console.error('Error fetching price history:', err.message);
+        res.status(500).json({ error: 'Failed to load price history.' });
+    }
+});
+
+// POST /api/admin/product/:prodcode/prices
+router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('product', 'add-price'), async (req, res) => {
+    const { prodcode } = req.params;
+    const { unitprice, effdate } = req.body;
+
+    const decimalPrice = normalizePositiveDecimal(unitprice);
+    const effectiveDate = normalizeIsoDate(effdate);
+
+    if (!decimalPrice) {
+        return res.status(400).json({ error: 'Price amount must be greater than 0.' });
+    }
+    if (!effectiveDate) {
+        return res.status(400).json({ error: 'A valid effective date (YYYY-MM-DD) is required.' });
+    }
+
+    try {
+        const check = await getActiveProductOrError(prodcode);
+        if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+        const { data: existing, error: dupError } = await supabase
+            .from('pricehist')
+            .select('effdate')
+            .eq('prodcode', prodcode)
+            .eq('effdate', effectiveDate)
+            .eq('is_deleted', false)
+            .maybeSingle();
+        if (dupError) throw dupError;
+
+        if (existing) {
+            return res.status(409).json({
+                error: `Conflict: A price entry already exists for product ${prodcode} on effective date ${effectiveDate}.`
+            });
+        }
+
+        const { error: insertError } = await supabase
+            .from('pricehist')
+            .insert({
+                prodcode,
+                unitprice: decimalPrice,
+                effdate: effectiveDate,
+                is_deleted: false
+            });
+
+        if (insertError) {
+            if (insertError.code === '23505') {
+                return res.status(409).json({
+                    error: `Conflict: A price entry already exists for product ${prodcode} on effective date ${effectiveDate}.`
+                });
+            }
+            throw insertError;
+        }
+
+        res.status(201).json({ success: true, message: 'Price entry added successfully.' });
+    } catch (err) {
+        console.error('Error adding price entry:', err.message);
+        res.status(500).json({ error: 'Failed to add price entry.' });
+    }
+});
+
+// PUT /api/admin/product/:prodcode/prices/:effdate
+router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const { prodcode, effdate: rawOriginalEffdate } = req.params;
+    const { unitprice, effdate: rawNewEffdate } = req.body;
+
+    const originalEffdate = normalizeIsoDate(rawOriginalEffdate);
+    const targetEffdate = rawNewEffdate ? normalizeIsoDate(rawNewEffdate) : originalEffdate;
+    const decimalPrice = normalizePositiveDecimal(unitprice);
+
+    if (!decimalPrice) {
+        return res.status(400).json({ error: 'Price amount must be greater than 0.' });
+    }
+    if (!originalEffdate || !targetEffdate) {
+        return res.status(400).json({ error: 'Valid effective dates (YYYY-MM-DD) are required.' });
+    }
+
+    try {
+        const check = await getActiveProductOrError(prodcode);
+        if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+        if (targetEffdate !== originalEffdate) {
+            const { data: conflict, error: conflictErr } = await supabase
+                .from('pricehist')
+                .select('effdate')
+                .eq('prodcode', prodcode)
+                .eq('effdate', targetEffdate)
+                .eq('is_deleted', false)
+                .maybeSingle();
+            if (conflictErr) throw conflictErr;
+
+            if (conflict) {
+                return res.status(409).json({
+                    error: `Conflict: A price entry already exists for product ${prodcode} on effective date ${targetEffdate}.`
+                });
+            }
+        }
+
+        const { data: updated, error: updateError } = await supabase
+            .from('pricehist')
+            .update({ unitprice: decimalPrice, effdate: targetEffdate })
+            .eq('prodcode', prodcode)
+            .eq('effdate', originalEffdate)
+            .eq('is_deleted', false)
+            .select('prodcode, effdate, unitprice')
+            .maybeSingle();
+
+        if (updateError) {
+            if (updateError.code === '23505') {
+                return res.status(409).json({
+                    error: `Conflict: A price entry already exists for product ${prodcode} on effective date ${targetEffdate}.`
+                });
+            }
+            throw updateError;
+        }
+        if (!updated) {
+            return res.status(404).json({ error: 'Price entry not found.' });
+        }
+
+        res.status(200).json({ success: true, message: 'Price entry updated successfully.', price: updated });
+    } catch (err) {
+        console.error('Error updating price entry:', err.message);
+        res.status(500).json({ error: 'Failed to update price entry.' });
+    }
+});
+
+// DELETE /api/admin/product/:prodcode/prices/:effdate
+router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'delete-price'), async (req, res) => {
+    const { prodcode } = req.params;
+    const effdate = normalizeIsoDate(req.params.effdate);
+    if (!effdate) {
+        return res.status(400).json({ error: 'Invalid effective date format.' });
+    }
+
+    try {
+        const check = await getActiveProductOrError(prodcode);
+        if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+        const { data: deletedRow, error: deleteError } = await supabase
+            .from('pricehist')
+            .update({ is_deleted: true })
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .eq('is_deleted', false)
+            .select('prodcode, effdate')
+            .maybeSingle();
+
+        if (deleteError) throw deleteError;
+        if (!deletedRow) {
+            return res.status(404).json({ error: 'Price entry not found.' });
+        }
+
+        const { data: revertedActive, error: activeError } = await supabase
+            .from('pricehist_active')
+            .select('unitprice, effdate')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+        if (activeError) throw activeError;
+
+        res.status(200).json({
+            success: true,
+            message: 'Price entry deleted successfully.',
+            currentPrice: revertedActive || null
+        });
+    } catch (err) {
+        console.error('Error deleting price entry:', err.message);
+        res.status(500).json({ error: 'Failed to delete price entry.' });
+    }
+});
 
 router.get(
-    '/products',
+    ['/products', '/product'],
     requireAuth,
     async (req, res) => {
         const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
         const unit = typeof req.query.unit === 'string' ? req.query.unit.trim() : '';
-        const status = String(req.query.status || 'active').toLowerCase();
+        const status = String(req.query.status || 'all').toLowerCase();
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
-        const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 10));
+        const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 8));
         const from = (page - 1) * pageSize;
         const to = from + pageSize - 1;
         const today = TODAY_ISO();
@@ -651,10 +1063,10 @@ router.get(
                 .from('product')
                 .select('prodcode, description, unit, is_deleted', { count: 'exact' });
 
-            // Exclude soft-deleted products by default unless explicitly requested
-            if (status === 'deleted' || status === 'archived') {
+            // Support 'inactive', 'deleted', and 'archived'
+            if (status === 'inactive' || status === 'deleted' || status === 'archived') {
                 query = query.eq('is_deleted', true);
-            } else if (status !== 'all') {
+            } else if (status === 'active') {
                 query = query.eq('is_deleted', false);
             }
 
@@ -675,7 +1087,7 @@ router.get(
 
             if (prodError) throw prodError;
 
-            const totalCount = count ?? (products ? products.length : 0);
+            const totalCount = count ?? 0;
             const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
             if (!products || products.length === 0) {
@@ -684,9 +1096,9 @@ router.get(
                     pagination: {
                         page,
                         pageSize,
-                        totalCount: 0,
-                        totalPages: 1,
-                        hasNextPage: false,
+                        totalCount,
+                        totalPages,
+                        hasNextPage: page < totalPages,
                         hasPrevPage: page > 1
                     }
                 });
@@ -698,6 +1110,7 @@ router.get(
                 .from('pricehist')
                 .select('prodcode, unitprice, effdate, is_deleted')
                 .in('prodcode', prodCodes)
+                .eq('is_deleted', false)
                 .lte('effdate', today);
 
             if (priceError) throw priceError;
@@ -705,25 +1118,31 @@ router.get(
             // Pick the latest effective price per product as of today
             const activePriceByProd = new Map();
             for (const row of priceRows || []) {
-                if (row.is_deleted === true) continue;
-
                 const current = activePriceByProd.get(row.prodcode);
                 if (!current || String(row.effdate) > String(current.effdate)) {
                     activePriceByProd.set(row.prodcode, row);
                 }
             }
 
+            const formatDecimalStr = (val) => {
+                if (val === null || val === undefined || val === '') return null;
+                const str = String(val).trim();
+                if (!/^\d+(\.\d+)?$/.test(str)) return null;
+                const [whole, frac = ''] = str.split('.');
+                return `${whole}.${frac.padEnd(2, '0').slice(0, 2)}`;
+            };
+
             const enriched = products.map(p => {
                 const activePriceRow = activePriceByProd.get(p.prodcode);
-                const rawPrice = activePriceRow?.unitprice;
-                const hasPrice = rawPrice !== null && rawPrice !== undefined && Number.isFinite(Number(rawPrice));
+                const formattedPrice = formatDecimalStr(activePriceRow?.unitprice);
                 const isArchived = Boolean(p.is_deleted);
 
                 return {
                     ...p,
                     status: isArchived ? 'Inactive' : 'Active',
-                    active_price: hasPrice ? Number(rawPrice) : null,
-                    price_label: hasPrice ? Number(rawPrice).toFixed(2) : 'No active price'
+                    unitprice: formattedPrice,
+                    active_price: formattedPrice,
+                    price_label: formattedPrice ?? 'No active price'
                 };
             });
 
@@ -744,14 +1163,6 @@ router.get(
         }
     }
 );
-
-const ALLOWED_UNITS = ['ea', 'pc'];
-
-function parseValidUnit(rawUnit) {
-    if (typeof rawUnit !== 'string') return null;
-    const cleaned = rawUnit.trim().toLowerCase();
-    return ALLOWED_UNITS.includes(cleaned) ? cleaned : null;
-}
 
 router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
     const { prodcode, description, unit, unitprice } = req.body;
@@ -821,6 +1232,11 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
     }
     if (hasPriceInput && (!Number.isFinite(price) || price < 0)) {
         return res.status(400).json({ error: 'Unit price must be a valid non-negative number.' });
+    }
+    if (hasPriceInput && !hasEditPriceRight(req)) {
+        return res.status(403).json({
+            error: 'Forbidden: You do not have permission (edit-price) to modify product prices.'
+        });
     }
 
     try {
@@ -963,6 +1379,220 @@ router.patch('/product/:prodcode/restore', requireAuth, requireModuleRight('prod
     } catch (err) {
         console.error('Error restoring product:', err.message);
         return res.status(500).json({ error: 'Failed to restore product: ' + err.message });
+    }
+});
+
+// List active price history entries for a product (ordered newest effdate first)
+router.get('/product/:prodcode/prices', requireAuth, async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
+    try {
+        const { data: product, error: prodError } = await supabase
+            .from('product')
+            .select('prodcode, description, unit, is_deleted')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+
+        if (prodError) throw prodError;
+        if (!product) {
+            return res.status(404).json({ error: `Product "${prodcode}" not found.` });
+        }
+
+        const { data: prices, error: priceError } = await supabase
+            .from('pricehist')
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false)
+            .order('effdate', { ascending: false });
+
+        if (priceError) throw priceError;
+
+        return res.status(200).json({
+            product,
+            prices: prices || []
+        });
+    } catch (err) {
+        console.error('Error loading price history:', err.message);
+        return res.status(500).json({ error: 'Failed to load price history: ' + err.message });
+    }
+});
+
+// Add a new price history entry (> 0, past/today/future effdate) -> 409 on duplicate effdate
+router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const unitprice = normalizePositiveDecimal(req.body.unitprice);
+    const effdate = normalizeIsoDate(req.body.effdate);
+
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+    if (!unitprice) {
+        return res.status(400).json({ error: 'Price must be a valid decimal greater than 0.' });
+    }
+    if (!effdate) {
+        return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        const { data: existing, error: dupError } = await supabase
+            .from('pricehist')
+            .select('prodcode, effdate')
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .eq('is_deleted', false)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+        if (existing) {
+            return res.status(409).json({
+                error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+            });
+        }
+
+        const { data: created, error: insertError } = await supabase
+            .from('pricehist')
+            .insert({
+                prodcode,
+                unitprice,
+                effdate,
+                is_deleted: false
+            })
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .single();
+
+        if (insertError) {
+            if (insertError.code === '23505') {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+                });
+            }
+            throw insertError;
+        }
+
+        return res.status(201).json({
+            success: true,
+            message: 'Price entry added successfully.',
+            price: created
+        });
+    } catch (err) {
+        console.error('Error creating price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to create price entry: ' + err.message });
+    }
+});
+
+// Edit an existing price history entry (identified by original effdate)
+router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const originalEffDate = normalizeIsoDate(req.params.effdate);
+    const nextEffDate = req.body.effdate !== undefined ? normalizeIsoDate(req.body.effdate) : originalEffDate;
+    const unitprice = normalizePositiveDecimal(req.body.unitprice);
+
+    if (!prodcode || !originalEffDate || !nextEffDate) {
+        return res.status(400).json({ error: 'Product code and valid YYYY-MM-DD effective date are required.' });
+    }
+    if (!unitprice) {
+        return res.status(400).json({ error: 'Price must be a valid decimal greater than 0.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        if (nextEffDate !== originalEffDate) {
+            const { data: conflict, error: conflictError } = await supabase
+                .from('pricehist')
+                .select('prodcode, effdate')
+                .eq('prodcode', prodcode)
+                .eq('effdate', nextEffDate)
+                .eq('is_deleted', false)
+                .maybeSingle();
+
+            if (conflictError) throw conflictError;
+            if (conflict) {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
+                });
+            }
+        }
+
+        const { data: updated, error: updateError } = await supabase
+            .from('pricehist')
+            .update({ unitprice, effdate: nextEffDate })
+            .eq('prodcode', prodcode)
+            .eq('effdate', originalEffDate)
+            .eq('is_deleted', false)
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .maybeSingle();
+
+        if (updateError) {
+            if (updateError.code === '23505') {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
+                });
+            }
+            throw updateError;
+        }
+        if (!updated) {
+            return res.status(404).json({ error: 'Active price entry not found.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Price entry updated successfully.',
+            price: updated
+        });
+    } catch (err) {
+        console.error('Error updating price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to update price entry: ' + err.message });
+    }
+});
+
+// Soft-delete an erroneous or future-scheduled price entry
+router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const effdate = normalizeIsoDate(req.params.effdate);
+
+    if (!prodcode || !effdate) {
+        return res.status(400).json({ error: 'Product code and valid YYYY-MM-DD effective date are required.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        const { data: deletedRow, error: deleteError } = await supabase
+            .from('pricehist')
+            .update({ is_deleted: true })
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .eq('is_deleted', false)
+            .select('prodcode, effdate, is_deleted')
+            .maybeSingle();
+
+        if (deleteError) throw deleteError;
+        if (!deletedRow) {
+            return res.status(404).json({ error: 'Active price entry not found.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Price entry for ${effdate} deleted.`
+        });
+    } catch (err) {
+        console.error('Error deleting price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to delete price entry: ' + err.message });
     }
 });
 
