@@ -7,12 +7,29 @@ import { requireAnyRight, requireOneOfRights } from '../middleware/requireRight.
 const router = express.Router();
 
 const rightsModules = {
-    customer: ['add-customer', 'delete-customer', 'edit-customer'],
-    product: ['add-product', 'delete-product', 'edit-product', 'add-price', 'edit-price', 'delete-price'],
+    customer: ['add-customer', 'delete-customer', 'edit-customer', 'restore-customer'],
+    product: ['add-product', 'delete-product', 'edit-product', 'restore-product', 'add-price', 'edit-price', 'delete-price'],
     'human-resources': ['add-job', 'delete-job', 'edit-job', 'add-department', 'delete-department', 'edit-department', 'add-employee', 'delete-employee', 'edit-employee', 'view-job-history', 'add-job-history', 'delete-job-history', 'edit-job-history'],
     sales: ['add-sale', 'edit-sale', 'delete-sale', 'add-sale-detail', 'view-sale-details', 'edit-sale-detail', 'delete-sale-detail'],
     reports: ['top-customers', 'top-products', 'all-employees', 'active-employees', 'employee-job-history', 'top-sales', 'product-master-list']
 };
+
+const ALLOWED_PAY_TERMS = new Set(['COD', '30D', '45D', '60D']);
+const MAX_CUSTOMER_PAGE_SIZE = 100;
+const DEFAULT_CUSTOMER_PAGE_SIZE = 25;
+const ERP_TIMEZONE = process.env.ERP_TIMEZONE || 'Asia/Manila';
+
+// Timezone-consistent YYYY-MM-DD for CURRENT_DATE comparisons (Asia/Manila)
+const TODAY_ISO = () =>
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: ERP_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).format(new Date());
+
+const escapeLikePattern = (value) =>
+    value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 
 export const requireModuleRight = (module, action) => async (req, res, next) => {
     if (req.session.roleId === 1 || req.session.roleId === 2) return next();
@@ -31,7 +48,7 @@ export const requireModuleRight = (module, action) => async (req, res, next) => 
 
         if (error) throw error;
         if (!data) {
-            return res.status(403).json({ error: `You do not have permission to perform '${action}'.` });
+            return res.status(403).json({ error: `Forbidden: You do not have permission to perform '${action}'.` });
         }
         next();
     } catch (err) {
@@ -42,111 +59,144 @@ export const requireModuleRight = (module, action) => async (req, res, next) => 
 
 const requireEmployeeRight = action => requireOneOfRights('human-resources', [action]);
 
+// Expose current logged-in user's active rights for frontend UI gating
+router.get('/my-rights', requireAuth, async (req, res) => {
+    try {
+        const roleId = Number(req.session.roleId || 0);
+        if (roleId === 1 || roleId === 2) {
+            return res.status(200).json({
+                isAdmin: true,
+                today: TODAY_ISO(),
+                timezone: ERP_TIMEZONE,
+                rights: []
+            });
+        }
+
+        const { data, error } = await supabase
+            .from('user_rights')
+            .select('module_name, action_key')
+            .eq('user_id', String(req.session.userId))
+            .eq('is_allowed', true)
+            .eq('is_deleted', false);
+
+        if (error) throw error;
+
+        return res.status(200).json({
+            isAdmin: false,
+            today: TODAY_ISO(),
+            timezone: ERP_TIMEZONE,
+            rights: data || []
+        });
+    } catch (err) {
+        console.error('Error fetching current user rights:', err.message);
+        return res.status(500).json({ error: 'Failed to load user rights.' });
+    }
+});
+
 // ---------------------------------------------------------
 // STANDARD ADMIN & SUPERADMIN ROUTES (Protected by requireAdmin)
 // ---------------------------------------------------------
 
 // 1. GET /api/admin/users - Retrieve user directory
 router.get('/users', requireAdmin, async (req, res) => {
-  try {
-    const requesterRoleId = req.session.roleId;
+    try {
+        const requesterRoleId = req.session.roleId;
 
-    let query = supabase
-      .from('app_user')
-      .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp');
+        let query = supabase
+            .from('app_user')
+            .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp');
 
-    if (requesterRoleId === 2) {
-      query = query.neq('role_id', 1);
+        if (requesterRoleId === 2) {
+            query = query.neq('role_id', 1);
+        }
+
+        const { data: users, error } = await query;
+        if (error) throw error;
+
+        res.status(200).json({ users });
+    } catch (err) {
+        console.error('Error fetching user directory:', err.message);
+        res.status(500).json({ error: 'Internal server error while fetching users.' });
     }
-
-    const { data: users, error } = await query;
-    if (error) throw error;
-
-    res.status(200).json({ users });
-  } catch (err) {
-    console.error('Error fetching user directory:', err.message);
-    res.status(500).json({ error: 'Internal server error while fetching users.' });
-  }
 });
 
 // 2. POST /api/admin/users - Add a new user
 router.post('/users', requireAdmin, async (req, res) => {
-  try {
-    const { email, password } = req.body; 
+    try {
+        const { email, password } = req.body;
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-    const { data, error } = await supabase
-      .from('app_user')
-      .insert([{
-        email,
-        password_hash: hashedPassword,
-        role_id: 3, // FORCE new users to be regular users by default
-        status: 'active',
-        is_blocked: false
-      }])
-      .select();
+        const { data, error } = await supabase
+            .from('app_user')
+            .insert([{
+                email,
+                password_hash: hashedPassword,
+                role_id: 3, // FORCE new users to be regular users by default
+                status: 'active',
+                is_blocked: false
+            }])
+            .select();
 
-    if (error) throw error;
+        if (error) throw error;
 
-    res.status(201).json({ message: 'User created successfully', user: data[0] });
-  } catch (err) {
-    console.error('Error creating user:', err.message);
-    res.status(500).json({ error: 'Internal server error while creating user.' });
-  }
+        res.status(201).json({ message: 'User created successfully', user: data[0] });
+    } catch (err) {
+        console.error('Error creating user:', err.message);
+        res.status(500).json({ error: 'Internal server error while creating user.' });
+    }
 });
 
 // 3. PATCH /api/admin/users/:userId/status - Toggle block/unblock status
 router.patch('/users/:userId/status', requireAdmin, async (req, res) => {
-  try {
-    const requesterRoleId = req.session.roleId;
-    const { userId } = req.params;
-    const { is_blocked } = req.body;
+    try {
+        const requesterRoleId = req.session.roleId;
+        const { userId } = req.params;
+        const { is_blocked } = req.body;
 
-    const { data: targetUser, error: fetchError } = await supabase
-      .from('app_user')
-      .select('role_id, is_blocked')
-      .eq('user_id', userId)
-      .single();
+        const { data: targetUser, error: fetchError } = await supabase
+            .from('app_user')
+            .select('role_id, is_blocked')
+            .eq('user_id', userId)
+            .single();
 
-    if (fetchError || !targetUser) {
-      return res.status(404).json({ error: 'Target user not found.' });
+        if (fetchError || !targetUser) {
+            return res.status(404).json({ error: 'Target user not found.' });
+        }
+
+        if (requesterRoleId === 2 && targetUser.role_id === 1) {
+            return res.status(403).json({ error: 'Unauthorized: Cannot modify Superadmin status.' });
+        }
+
+        if (targetUser.role_id === 1 && is_blocked === true) {
+            const { count, error: countError } = await supabase
+                .from('app_user')
+                .select('user_id', { count: 'exact', head: true })
+                .eq('role_id', 1)
+                .eq('is_blocked', false);
+
+            if (countError) throw countError;
+
+            if (count <= 1) {
+                return res.status(400).json({
+                    error: 'Action blocked: Cannot disable or block the last remaining Superadmin.'
+                });
+            }
+        }
+
+        const { error: updateError } = await supabase
+            .from('app_user')
+            .update({ is_blocked })
+            .eq('user_id', userId);
+
+        if (updateError) throw updateError;
+
+        res.status(200).json({ message: `User successfully ${is_blocked ? 'blocked' : 'unblocked'}.` });
+    } catch (err) {
+        console.error('Error updating user status:', err.message);
+        res.status(500).json({ error: 'Internal server error while updating user status.' });
     }
-
-    if (requesterRoleId === 2 && targetUser.role_id === 1) {
-      return res.status(403).json({ error: 'Unauthorized: Cannot modify Superadmin status.' });
-    }
-
-    if (targetUser.role_id === 1 && is_blocked === true) {
-      const { count, error: countError } = await supabase
-        .from('app_user')
-        .select('user_id', { count: 'exact', head: true })
-        .eq('role_id', 1)
-        .eq('is_blocked', false);
-
-      if (countError) throw countError;
-
-      if (count <= 1) {
-        return res.status(400).json({ 
-          error: 'Action blocked: Cannot disable or block the last remaining Superadmin.' //Blocks the last superadmin from being blocked or disabled
-        });
-      }
-    }
-
-    const { error: updateError } = await supabase
-      .from('app_user')
-      .update({ is_blocked })
-      .eq('user_id', userId);
-
-    if (updateError) throw updateError;
-
-    res.status(200).json({ message: `User successfully ${is_blocked ? 'blocked' : 'unblocked'}.` });
-  } catch (err) {
-    console.error('Error updating user status:', err.message);
-    res.status(500).json({ error: 'Internal server error while updating user status.' });
-  }
 });
-
 
 // ---------------------------------------------------------
 // SUPERADMIN-ONLY ROUTES (Protected by requireSuperadmin)
@@ -154,185 +204,452 @@ router.patch('/users/:userId/status', requireAdmin, async (req, res) => {
 
 // 4. GET /api/admin/pending-users - Review pending registrations
 router.get('/pending-users', requireSuperadmin, async (req, res) => {
-  try {
-    const { data: users, error } = await supabase
-      .from('app_user')
-      .select('user_id, first_name, last_name, email, role_id, status, stamp')
-      .eq('status', 'pending');
+    try {
+        const { data: users, error } = await supabase
+            .from('app_user')
+            .select('user_id, first_name, last_name, email, role_id, status, stamp')
+            .eq('status', 'pending');
 
-    if (error) throw error;
-    res.status(200).json({ users });
-  } catch (err) {
-    console.error('Error fetching pending users:', err.message);
-    res.status(500).json({ error: 'Internal server error while fetching pending users.' });
-  }
+        if (error) throw error;
+        res.status(200).json({ users });
+    } catch (err) {
+        console.error('Error fetching pending users:', err.message);
+        res.status(500).json({ error: 'Internal server error while fetching pending users.' });
+    }
 });
 
 // 5. PATCH /api/admin/users/:userId/approve - Approve pending user
 router.patch('/users/:userId/approve', requireSuperadmin, async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { role_id } = req.body;
+    try {
+        const { userId } = req.params;
+        const { role_id } = req.body;
 
-    const updatePayload = { status: 'active' };
-    if (role_id) updatePayload.role_id = role_id;
+        const updatePayload = { status: 'active' };
+        if (role_id) updatePayload.role_id = role_id;
 
-    const { data, error } = await supabase
-      .from('app_user')
-      .update(updatePayload)
-      .eq('user_id', userId)
-      .select();
+        const { data, error } = await supabase
+            .from('app_user')
+            .update(updatePayload)
+            .eq('user_id', userId)
+            .select();
 
-    if (error) throw error;
-    res.status(200).json({ message: 'User approved and activated successfully.', user: data[0] });
-  } catch (err) {
-    console.error('Error approving user:', err.message);
-    res.status(500).json({ error: 'Internal server error while approving user.' });
-  }
+        if (error) throw error;
+        res.status(200).json({ message: 'User approved and activated successfully.', user: data[0] });
+    } catch (err) {
+        console.error('Error approving user:', err.message);
+        res.status(500).json({ error: 'Internal server error while approving user.' });
+    }
 });
 
 // 6. PATCH /api/admin/users/:userId/role - Elevate or modify roles
 router.patch('/users/:userId/role', requireSuperadmin, async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const { target_role_id } = req.body; 
-    const currentSessionUserId = req.session.userId;
+    try {
+        const { userId } = req.params;
+        const { target_role_id } = req.body;
+        const currentSessionUserId = req.session.userId;
 
-    if (currentSessionUserId && userId === currentSessionUserId) {
-      return res.status(403).json({ 
-        error: 'Action blocked: You cannot modify your own account role from the user directory.' 
-      });
+        if (currentSessionUserId && userId === currentSessionUserId) {
+            return res.status(403).json({
+                error: 'Action blocked: You cannot modify your own account role from the user directory.'
+            });
+        }
+
+        const { data: targetUser, error: fetchError } = await supabase
+            .from('app_user')
+            .select('role_id, is_blocked')
+            .eq('user_id', userId)
+            .single();
+
+        if (fetchError || !targetUser) {
+            return res.status(404).json({ error: 'Target user not found.' });
+        }
+
+        if (targetUser.role_id === 1 && Number(target_role_id) !== 1) {
+            const { count, error: countError } = await supabase
+                .from('app_user')
+                .select('user_id', { count: 'exact', head: true })
+                .eq('role_id', 1)
+                .eq('is_blocked', false);
+
+            if (countError) throw countError;
+
+            if (count <= 1) {
+                return res.status(400).json({
+                    error: 'Action blocked: Cannot demote the last remaining Superadmin account.'
+                });
+            }
+        }
+
+        const { data, error: updateError } = await supabase
+            .from('app_user')
+            .update({ role_id: Number(target_role_id) })
+            .eq('user_id', userId)
+            .select('user_id, email, role_id, is_blocked');
+
+        if (updateError) throw updateError;
+
+        res.status(200).json({ message: 'User role updated successfully.', user: data[0] });
+    } catch (err) {
+        console.error('Error updating user role:', err.message);
+        res.status(500).json({ error: 'Internal server error while updating user role.' });
     }
-
-    const { data: targetUser, error: fetchError } = await supabase
-      .from('app_user')
-      .select('role_id, is_blocked')
-      .eq('user_id', userId)
-      .single();
-
-    if (fetchError || !targetUser) {
-      return res.status(404).json({ error: 'Target user not found.' });
-    }
-
-    if (targetUser.role_id === 1 && Number(target_role_id) !== 1) {
-      const { count, error: countError } = await supabase
-        .from('app_user')
-        .select('user_id', { count: 'exact', head: true })
-        .eq('role_id', 1)
-        .eq('is_blocked', false);
-
-      if (countError) throw countError;
-
-      if (count <= 1) {
-        return res.status(400).json({ 
-          error: 'Action blocked: Cannot demote the last remaining Superadmin account.' 
-        });
-      }
-    }
-
-    const { data, error: updateError } = await supabase
-      .from('app_user')
-      .update({ role_id: Number(target_role_id) })
-      .eq('user_id', userId)
-      .select('user_id, email, role_id, is_blocked');
-
-    if (updateError) throw updateError;
-
-    res.status(200).json({ message: 'User role updated successfully.', user: data[0] });
-  } catch (err) {
-    console.error('Error updating user role:', err.message);
-    res.status(500).json({ error: 'Internal server error while updating user role.' });
-  }
 });
 
-
 // ---------------------------------------------------------
-// CUSTOMER MANAGEMENT ROUTES (Protected by requireAdmin)
+// CUSTOMER MANAGEMENT ROUTES
 // ---------------------------------------------------------
 
-router.get('/customers', requireAuth, async (req, res) => {
+router.get('/customers', requireAuth, requireAnyRight('customer'), async (req, res) => {
     try {
-        const { data, error } = await supabase
-            .from('customer')
-            .select('*')
-            .order('stamp', { ascending: false });
+        const rawQ = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+        const statusParam = typeof req.query.status === 'string'
+            ? req.query.status.trim().toLowerCase()
+            : 'active';
+        const payTerms = typeof req.query.payTerms === 'string' && req.query.payTerms.trim()
+            ? req.query.payTerms.trim()
+            : null;
+
+        const status = ['active', 'deleted', 'all'].includes(statusParam)
+            ? statusParam
+            : 'active';
+
+        const parsedPage = Number.parseInt(req.query.page, 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+        const parsedPageSize = Number.parseInt(req.query.pageSize, 10);
+        const pageSize = Number.isFinite(parsedPageSize) && parsedPageSize > 0
+            ? Math.min(parsedPageSize, MAX_CUSTOMER_PAGE_SIZE)
+            : DEFAULT_CUSTOMER_PAGE_SIZE;
+
+        const from = (page - 1) * pageSize;
+        const to = from + pageSize - 1;
+
+        const useActiveView = status === 'active';
+        let query = useActiveView
+            ? supabase
+                .from('v_active_customers')
+                .select('custno, custname, address, payterm, is_blocked', { count: 'exact' })
+            : supabase
+                .from('customer')
+                .select('custno, custname, address, payterm, is_blocked, is_deleted', { count: 'exact' });
+
+        if (status === 'deleted') {
+            query = query.eq('is_deleted', true);
+        }
+
+        if (payTerms) {
+            query = query.eq('payterm', payTerms);
+        }
+
+        if (rawQ.length > 0) {
+            const pattern = `%${escapeLikePattern(rawQ)}%`;
+            query = query.or(
+                `custno.ilike.${pattern},custname.ilike.${pattern},address.ilike.${pattern}`
+            );
+        }
+
+        const { data, error, count } = await query
+            .order('custname', { ascending: true })
+            .order('custno', { ascending: true })
+            .range(from, to);
 
         if (error) throw error;
 
-        res.status(200).json({ customers: data || [] });
+        const totalCount = count ?? 0;
+        const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / pageSize);
+
+        return res.status(200).json({
+            customers: (data || []).map((row) => ({
+                ...row,
+                is_deleted: useActiveView ? false : Boolean(row.is_deleted)
+            })),
+            pagination: {
+                page,
+                pageSize,
+                totalCount,
+                totalPages
+            }
+        });
     } catch (err) {
         console.error('Error fetching customers:', err.message);
-        res.status(500).json({ error: 'Failed to load customer records: ' + err.message });
+        return res.status(500).json({ error: 'Failed to load customer records: ' + err.message });
     }
 });
 
 router.post('/customers', requireAuth, requireModuleRight('customer', 'add-customer'), async (req, res) => {
-    const { custno, custname, address, payterm } = req.body;
+    const custno = typeof req.body.custno === 'string' ? req.body.custno.trim() : '';
+    const custname = typeof req.body.custname === 'string' ? req.body.custname.trim() : '';
+    const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+    const payterm = typeof req.body.payterm === 'string' ? req.body.payterm.trim() : '';
 
-    if (!custno || !custname || !address || !payterm) {
-        return res.status(400).json({ error: 'All required fields must be provided.' });
+    const fields = {};
+    if (!custno) fields.custno = 'Customer number is required.';
+    else if (custno.length > 20) fields.custno = 'Customer number must be 20 characters or fewer.';
+
+    if (!custname) fields.custname = 'Customer name is required.';
+    else if (custname.length > 120) fields.custname = 'Customer name must be 120 characters or fewer.';
+
+    if (!address) fields.address = 'Address is required.';
+    else if (address.length > 255) fields.address = 'Address must be 255 characters or fewer.';
+
+    if (!payterm || !ALLOWED_PAY_TERMS.has(payterm)) {
+        fields.payterm = 'Select a valid payment term.';
+    }
+
+    if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: 'Validation failed.', fields });
     }
 
     try {
         const { error } = await supabase
             .from('customer')
-            .insert([{ 
-                custno, 
-                custname, 
-                address, 
-                payterm, 
-                stamp: new Date().toISOString(), 
-                is_blocked: false 
+            .insert([{
+                custno,
+                custname,
+                address,
+                payterm,
+                stamp: new Date().toISOString(),
+                is_blocked: false,
+                is_deleted: false
             }]);
 
         if (error) throw error;
 
-        res.status(200).json({ success: true, message: 'Customer created successfully.' });
+        return res.status(201).json({ success: true, message: 'Customer created successfully.' });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({ error: 'Error: customer already exists' });
+        }
+
         console.error('Error creating customer:', err.message);
-        res.status(500).json({ error: 'Failed to create customer: ' + err.message });
+        return res.status(500).json({ error: 'Failed to create customer: ' + err.message });
     }
 });
 
 router.put('/customers/:custno', requireAuth, requireModuleRight('customer', 'edit-customer'), async (req, res) => {
-    const { custno } = req.params;
-    const { custname, address, payterm } = req.body;
+    const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
+    const custname = typeof req.body.custname === 'string' ? req.body.custname.trim() : '';
+    const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
+    const payterm = typeof req.body.payterm === 'string' ? req.body.payterm.trim() : '';
+
+    const fields = {};
+    if (!custno) fields.custno = 'Customer number is required.';
+    if (!custname) fields.custname = 'Customer name is required.';
+    else if (custname.length > 120) fields.custname = 'Customer name must be 120 characters or fewer.';
+
+    if (!address) fields.address = 'Address is required.';
+    else if (address.length > 255) fields.address = 'Address must be 255 characters or fewer.';
+
+    if (!payterm || !ALLOWED_PAY_TERMS.has(payterm)) {
+        fields.payterm = 'Select a valid payment term.';
+    }
+
+    if (Object.keys(fields).length > 0) {
+        return res.status(400).json({ error: 'Validation failed.', fields });
+    }
 
     try {
+        const { data: existing, error: fetchError } = await supabase
+            .from('customer')
+            .select('custno, is_deleted')
+            .eq('custno', custno)
+            .maybeSingle();
+
+        if (fetchError) throw fetchError;
+        if (!existing) {
+            return res.status(404).json({ error: 'Customer not found.' });
+        }
+        if (existing.is_deleted) {
+            return res.status(409).json({ error: 'Soft-deleted customers cannot be edited unless restored first.' });
+        }
+
         const { error } = await supabase
             .from('customer')
-            .update({ 
-                custname, 
-                address, 
-                payterm, 
-                stamp: new Date().toISOString() 
+            .update({
+                custname,
+                address,
+                payterm,
+                stamp: new Date().toISOString()
             })
             .eq('custno', custno);
 
         if (error) throw error;
 
-        res.status(200).json({ success: true, message: 'Customer updated successfully.' });
+        return res.status(200).json({ success: true, message: 'Customer updated successfully.' });
     } catch (err) {
         console.error('Error updating customer:', err.message);
-        res.status(500).json({ error: 'Failed to update customer: ' + err.message });
+        return res.status(500).json({ error: 'Failed to update customer: ' + err.message });
     }
 });
 
-router.delete('/customers/:custno', requireAuth, requireModuleRight('customer', 'delete-customer'), async (req, res) => {
+const logCustomerAudit = async ({ actorUserId, action, custno, details }) => {
     try {
         const { error } = await supabase
-            .from('customer')
-            .delete()
-            .eq('custno', req.params.custno);
+            .from('audit_log')
+            .insert([{
+                user_id: actorUserId ? String(actorUserId) : null,
+                module_name: 'customer',
+                action,
+                target_id: custno,
+                details: typeof details === 'string' ? details : JSON.stringify(details),
+                stamp: new Date().toISOString()
+            }]);
 
-        if (error) throw error;
-
-        res.status(200).json({ success: true, message: 'Customer deleted successfully.' });
+        if (error) {
+            console.error('Audit log insert warning:', error.message);
+        }
     } catch (err) {
-        console.error('Error deleting customer:', err.message);
-        res.status(500).json({ error: 'Failed to delete customer: ' + err.message });
+        console.error('Audit log error:', err.message);
     }
-});
+};
+
+const findBlockingCustomerRecords = async (custno) => {
+    const blockers = [];
+
+    const { data: salesRows, error: salesError } = await supabase
+        .from('sales')
+        .select('transno, salesdate, is_deleted')
+        .eq('custno', custno)
+        .eq('is_deleted', false)
+        .limit(10);
+
+    if (salesError) throw salesError;
+
+    if (salesRows && salesRows.length > 0) {
+        blockers.push({
+            type: 'sales',
+            count: salesRows.length,
+            sampleIds: salesRows.map(row => row.transno),
+            reason: `Customer has ${salesRows.length} active sale transaction(s) (${salesRows.map(r => r.transno).join(', ')}).`
+        });
+    }
+
+    return blockers;
+};
+
+// Soft-delete customer (NEVER physical DELETE)
+router.delete(
+    '/customers/:custno',
+    requireAuth,
+    requireModuleRight('customer', 'delete-customer'),
+    async (req, res) => {
+        const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
+        if (!custno) {
+            return res.status(400).json({ error: 'Customer number is required.' });
+        }
+
+        try {
+            const { data: existing, error: fetchError } = await supabase
+                .from('customer')
+                .select('custno, custname, is_deleted, deleted_at')
+                .eq('custno', custno)
+                .maybeSingle();
+
+            if (fetchError) throw fetchError;
+            if (!existing) {
+                return res.status(404).json({ error: 'Customer not found.' });
+            }
+
+            if (existing.is_deleted || existing.deleted_at) {
+                return res.status(409).json({ error: 'Customer is already archived.' });
+            }
+
+            const blockers = await findBlockingCustomerRecords(custno);
+            if (blockers.length > 0) {
+                return res.status(409).json({
+                    error: `Cannot archive customer ${custno}: ${blockers.map(b => b.reason).join(' ')}`,
+                    blockers
+                });
+            }
+
+            const now = new Date().toISOString();
+            const { data: updated, error: updateError } = await supabase
+                .from('customer')
+                .update({
+                    is_deleted: true,
+                    deleted_at: now,
+                    stamp: now
+                })
+                .eq('custno', custno)
+                .select('custno, custname, is_deleted, deleted_at')
+                .single();
+
+            if (updateError) throw updateError;
+
+            await logCustomerAudit({
+                actorUserId: req.session.userId,
+                action: 'SOFT_DELETE_CUSTOMER',
+                custno,
+                details: { custname: existing.custname, deleted_at: now }
+            });
+
+            return res.status(200).json({
+                success: true,
+                message: 'Customer archived successfully.',
+                customer: updated
+            });
+        } catch (err) {
+            console.error('Error soft-deleting customer:', err.message);
+            return res.status(500).json({ error: 'Failed to archive customer: ' + err.message });
+        }
+    }
+);
+
+// Restore archived customer (sets deleted_at = NULL and is_deleted = false)
+router.patch(
+    '/customers/:custno/restore',
+    requireAuth,
+    requireModuleRight('customer', 'restore-customer'),
+    async (req, res) => {
+        const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
+        if (!custno) {
+            return res.status(400).json({ error: 'Customer number is required.' });
+        }
+
+        try {
+            const { data: existing, error: fetchError } = await supabase
+                .from('customer')
+                .select('custno, custname, is_deleted, deleted_at')
+                .eq('custno', custno)
+                .maybeSingle();
+
+            if (fetchError) throw fetchError;
+            if (!existing) {
+                return res.status(404).json({ error: 'Customer not found.' });
+            }
+
+            const now = new Date().toISOString();
+            const { data: restored, error: restoreError } = await supabase
+                .from('customer')
+                .update({
+                    is_deleted: false,
+                    deleted_at: null,
+                    stamp: now
+                })
+                .eq('custno', custno)
+                .select('custno, custname, is_deleted, deleted_at')
+                .single();
+
+            if (restoreError) throw restoreError;
+
+            await logCustomerAudit({
+                actorUserId: req.session.userId,
+                action: 'RESTORE_CUSTOMER',
+                custno,
+                details: { custname: existing.custname, restored_at: now }
+            });
+
+            return res.status(200).json({
+                success: true,
+                message: 'Customer restored successfully.',
+                customer: restored
+            });
+        } catch (err) {
+            console.error('Error restoring customer:', err.message);
+            return res.status(500).json({ error: 'Failed to restore customer: ' + err.message });
+        }
+    }
+);
 
 router.patch('/customers/:custno/status', requireAuth, requireModuleRight('customer', 'edit-customer'), async (req, res) => {
     const { custno } = req.params;
@@ -341,9 +658,9 @@ router.patch('/customers/:custno/status', requireAuth, requireModuleRight('custo
     try {
         const { error } = await supabase
             .from('customer')
-            .update({ 
-                is_blocked: !!is_blocked, 
-                stamp: new Date().toISOString() 
+            .update({
+                is_blocked: !!is_blocked,
+                stamp: new Date().toISOString()
             })
             .eq('custno', custno);
 
@@ -357,112 +674,662 @@ router.patch('/customers/:custno/status', requireAuth, requireModuleRight('custo
 });
 
 // ---------------------------------------------------------
-// PRODUCT MANAGEMENT ROUTES (Protected by requireAdmin)
+// PRODUCT MANAGEMENT & PRICE HISTORY ROUTES
 // ---------------------------------------------------------
+const ALLOWED_UNITS = ['ea', 'pc'];
+const POS_DECIMAL_REGEX = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-router.get('/product', requireAuth, async (req, res) => {
-    try {
-        const [productsRes, pricesRes] = await Promise.all([
-            supabase.from('product').select('prodcode, description, unit').eq('is_deleted', false).order('prodcode'),
-            supabase.from('pricehist_active').select('prodcode, unitprice')
-        ]);
-        if (productsRes.error) throw productsRes.error;
-        if (pricesRes.error) throw pricesRes.error;
+function parseValidUnit(rawUnit) {
+    if (typeof rawUnit !== 'string') return null;
+    const cleaned = rawUnit.trim().toLowerCase();
+    return ALLOWED_UNITS.includes(cleaned) ? cleaned : null;
+}
 
-        const prices = Object.fromEntries((pricesRes.data || []).map(price => [price.prodcode, price.unitprice]));
-        res.status(200).json({
-            products: (productsRes.data || []).map(product => ({
-                ...product,
-                unitprice: prices[product.prodcode] ?? null
-            }))
-        });
-    } catch (err) {
-        console.error('Error fetching products:', err.message);
-        res.status(500).json({ error: 'Failed to load product records: ' + err.message });
+function normalizePositiveDecimal(raw) {
+    if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+    const str = String(raw).trim();
+    if (!POS_DECIMAL_REGEX.test(str)) return null;
+
+    const [whole = '0', frac = ''] = str.split('.');
+    const scaled = BigInt(whole || '0') * 10000n + BigInt(frac.padEnd(4, '0'));
+    if (scaled <= 0n) return null;
+
+    return str.startsWith('.') ? `0${str}` : str;
+}
+
+function formatDecimalStr(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const str = String(val).trim();
+    if (!/^\d+(\.\d+)?$/.test(str)) return null;
+    const [whole, frac = ''] = str.split('.');
+    return `${whole}.${frac.padEnd(2, '0').slice(0, 2)}`;
+}
+
+function normalizeIsoDate(raw) {
+    if (typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!ISO_DATE_REGEX.test(trimmed)) return null;
+    const check = new Date(`${trimmed}T00:00:00Z`);
+    if (Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== trimmed) {
+        return null;
     }
-});
+    return trimmed;
+}
 
+async function getActiveProductOrError(prodcode) {
+    const { data, error } = await supabase
+        .from('product')
+        .select('prodcode, is_deleted')
+        .eq('prodcode', prodcode)
+        .maybeSingle();
+
+    if (error) throw error;
+    if (!data) {
+        return { ok: false, status: 404, error: `Product "${prodcode}" not found.` };
+    }
+    if (data.is_deleted) {
+        return {
+            ok: false,
+            status: 409,
+            error: `Cannot modify price history for soft-deleted product "${prodcode}".`
+        };
+    }
+    return { ok: true, product: data };
+}
+
+// GET /api/admin/products & /api/admin/product
+router.get(
+    ['/products', '/product'],
+    requireAuth,
+    requireAnyRight('product'),
+    async (req, res) => {
+        const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+        const unit = typeof req.query.unit === 'string' ? req.query.unit.trim() : '';
+        const status = String(req.query.status || 'all').toLowerCase();
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.pageSize, 10) || 25));
+        const from = (page - 1) * pageSize;
+        const to = from + pageSize - 1;
+        const today = TODAY_ISO();
+
+        try {
+            let query = supabase
+                .from('product')
+                .select('prodcode, description, unit, is_deleted', { count: 'exact' });
+
+            if (status === 'inactive' || status === 'deleted' || status === 'archived') {
+                query = query.eq('is_deleted', true);
+            } else if (status === 'active') {
+                query = query.eq('is_deleted', false);
+            }
+
+            if (q) {
+                const escaped = q.replace(/[%_,]/g, '');
+                query = query.or(`prodcode.ilike.%${escaped}%,description.ilike.%${escaped}%`);
+            }
+
+            if (unit && unit.toLowerCase() !== 'all') {
+                query = query.ilike('unit', unit);
+            }
+
+            const { data: products, error: prodError, count } = await query
+                .order('prodcode', { ascending: true })
+                .range(from, to);
+
+            if (prodError) throw prodError;
+
+            const totalCount = count ?? 0;
+            const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+
+            if (!products || products.length === 0) {
+                return res.status(200).json({
+                    products: [],
+                    today,
+                    pagination: {
+                        page,
+                        pageSize,
+                        totalCount,
+                        totalPages,
+                        hasNextPage: page < totalPages,
+                        hasPrevPage: page > 1
+                    }
+                });
+            }
+
+            const prodCodes = products.map(p => p.prodcode);
+            const { data: priceRows, error: priceError } = await supabase
+                .from('pricehist')
+                .select('prodcode, unitprice, effdate, is_deleted')
+                .in('prodcode', prodCodes)
+                .eq('is_deleted', false)
+                .lte('effdate', today);
+
+            if (priceError) throw priceError;
+
+            const activePriceByProd = new Map();
+            for (const row of priceRows || []) {
+                const current = activePriceByProd.get(row.prodcode);
+                if (!current || String(row.effdate) > String(current.effdate)) {
+                    activePriceByProd.set(row.prodcode, row);
+                }
+            }
+
+            const enriched = products.map(p => {
+                const activePriceRow = activePriceByProd.get(p.prodcode);
+                const formattedPrice = formatDecimalStr(activePriceRow?.unitprice);
+                const isArchived = Boolean(p.is_deleted);
+
+                return {
+                    ...p,
+                    status: isArchived ? 'Inactive' : 'Active',
+                    unitprice: formattedPrice,
+                    active_price: formattedPrice,
+                    active_effdate: activePriceRow?.effdate || null,
+                    price_label: formattedPrice ?? 'No active price'
+                };
+            });
+
+            return res.status(200).json({
+                products: enriched,
+                today,
+                pagination: {
+                    page,
+                    pageSize,
+                    totalCount,
+                    totalPages,
+                    hasNextPage: page < totalPages,
+                    hasPrevPage: page > 1
+                }
+            });
+        } catch (err) {
+            console.error('Error loading product catalog:', err.message);
+            return res.status(500).json({ error: 'Failed to load products: ' + err.message });
+        }
+    }
+);
+
+// POST /api/admin/product
 router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
-    const { prodcode, description, unit, unitprice } = req.body;
-    const price = Number(unitprice);
-    if (!prodcode?.trim() || !description?.trim() || !unit?.trim() || !Number.isFinite(price) || price < 0) {
-        return res.status(400).json({ error: 'Product code, description, unit, and a valid non-negative price are required.' });
+    const cleanCode = typeof req.body.prodcode === 'string' ? req.body.prodcode.trim() : '';
+    const cleanDesc = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+    const validUnit = parseValidUnit(req.body.unit);
+    const decimalPrice = normalizePositiveDecimal(req.body.unitprice);
+    const effectiveDate = req.body.effdate ? normalizeIsoDate(req.body.effdate) : TODAY_ISO();
+
+    if (!cleanCode || !cleanDesc || !validUnit || !decimalPrice) {
+        return res.status(400).json({
+            error: `Product code, description, valid unit (${ALLOWED_UNITS.join(', ')}), and a positive price (> 0) are required.`
+        });
+    }
+    if (!effectiveDate) {
+        return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
     }
 
     try {
+        const { data: existingActive, error: dupError } = await supabase
+            .from('product')
+            .select('prodcode')
+            .ilike('prodcode', cleanCode)
+            .eq('is_deleted', false)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+        if (existingActive) {
+            return res.status(409).json({
+                error: `Product code "${cleanCode}" already exists.`
+            });
+        }
+
         const { error: productError } = await supabase.from('product').insert({
-            prodcode: prodcode.trim(),
-            description: description.trim(),
-            unit: unit.trim(),
+            prodcode: cleanCode,
+            description: cleanDesc,
+            unit: validUnit,
             is_deleted: false
         });
-        if (productError) throw productError;
+        if (productError) {
+            if (productError.code === '23505') {
+                return res.status(409).json({ error: `Product code "${cleanCode}" already exists.` });
+            }
+            throw productError;
+        }
 
         const { error: priceError } = await supabase.from('pricehist').insert({
-            prodcode: prodcode.trim(),
-            unitprice: price,
-            effdate: new Date().toISOString().slice(0, 10),
+            prodcode: cleanCode,
+            unitprice: decimalPrice,
+            effdate: effectiveDate,
             is_deleted: false
         });
         if (priceError) throw priceError;
 
-        res.status(201).json({ success: true, message: 'Product created successfully.' });
+        return res.status(201).json({ success: true, message: 'Product created successfully.' });
     } catch (err) {
         console.error('Error creating product:', err.message);
-        res.status(500).json({ error: 'Failed to create product: ' + err.message });
+        return res.status(500).json({ error: 'Failed to create product: ' + err.message });
     }
 });
 
+// PUT /api/admin/product/:prodcode
 router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
-    const { prodcode } = req.params;
-    const { description, unit, unitprice } = req.body;
-    const price = Number(unitprice);
-    if (!description?.trim() || !unit?.trim() || !Number.isFinite(price) || price < 0) {
-        return res.status(400).json({ error: 'Description, unit, and a valid non-negative price are required.' });
+    const cleanCode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const cleanDesc = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+    const validUnit = parseValidUnit(req.body.unit);
+    const hasPriceInput = req.body.unitprice !== undefined && String(req.body.unitprice).trim() !== '';
+
+    if (!cleanCode || !cleanDesc || !validUnit) {
+        return res.status(400).json({
+            error: `Description and a valid unit (${ALLOWED_UNITS.join(', ')}) are required.`
+        });
     }
 
     try {
-        const { data: product, error: productError } = await supabase
+        const check = await getActiveProductOrError(cleanCode);
+        if (!check.ok) return res.status(check.status).json({ error: check.error });
+
+        if (hasPriceInput && req.session.roleId !== 1 && req.session.roleId !== 2) {
+            const { data: priceRight } = await supabase
+                .from('user_rights')
+                .select('action_key')
+                .eq('user_id', String(req.session.userId))
+                .eq('module_name', 'product')
+                .in('action_key', ['add-price', 'edit-price'])
+                .eq('is_allowed', true)
+                .eq('is_deleted', false)
+                .limit(1);
+
+            if (!priceRight || priceRight.length === 0) {
+                return res.status(403).json({
+                    error: 'Forbidden: You do not have permission (add-price) to modify product prices.'
+                });
+            }
+        }
+
+        const { error: productError } = await supabase
             .from('product')
-            .update({ description: description.trim(), unit: unit.trim() })
+            .update({ description: cleanDesc, unit: validUnit })
+            .eq('prodcode', cleanCode)
+            .eq('is_deleted', false);
+
+        if (productError) {
+            if (productError.code === '23514') {
+                return res.status(400).json({ error: 'Invalid unit value for product.' });
+            }
+            throw productError;
+        }
+
+        if (hasPriceInput) {
+            const decimalPrice = normalizePositiveDecimal(req.body.unitprice);
+            if (!decimalPrice) {
+                return res.status(400).json({ error: 'Unit price must be a positive decimal amount (> 0).' });
+            }
+            const effectiveDate = req.body.effdate ? normalizeIsoDate(req.body.effdate) : TODAY_ISO();
+            if (!effectiveDate) {
+                return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
+            }
+
+            const { error: priceError } = await supabase
+                .from('pricehist')
+                .insert({
+                    prodcode: cleanCode,
+                    unitprice: decimalPrice,
+                    effdate: effectiveDate,
+                    is_deleted: false
+                });
+
+            if (priceError) {
+                if (priceError.code === '23505') {
+                    return res.status(409).json({
+                        error: `Conflict: A price entry for ${cleanCode} on ${effectiveDate} already exists.`
+                    });
+                }
+                throw priceError;
+            }
+        }
+
+        return res.status(200).json({ success: true, message: 'Product updated successfully.' });
+    } catch (err) {
+        console.error('Error updating product:', err.message);
+        return res.status(500).json({ error: 'Failed to update product: ' + err.message });
+    }
+});
+
+// DELETE /api/admin/product/:prodcode
+router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
+    try {
+        const { count: salesCount, error: salesError } = await supabase
+            .from('salesdetail')
+            .select('*', { count: 'exact', head: true })
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false);
+
+        if (salesError && salesError.code !== '42P01') throw salesError;
+
+        if ((salesCount || 0) > 0) {
+            return res.status(409).json({
+                error: `[409 CONFLICT] ACTIVE_CHILDREN_EXIST: Cannot soft-delete product "${prodcode}" due to ${salesCount} active salesdetail record(s).`
+            });
+        }
+
+        const { data: product, error } = await supabase
+            .from('product')
+            .update({ is_deleted: true })
             .eq('prodcode', prodcode)
             .eq('is_deleted', false)
             .select('prodcode')
             .maybeSingle();
-        if (productError) throw productError;
-        if (!product) return res.status(404).json({ error: 'Product not found.' });
 
-        const { error: priceError } = await supabase.from('pricehist').insert({
-            prodcode,
-            unitprice: price,
-            effdate: new Date().toISOString().slice(0, 10),
-            is_deleted: false
-        });
-        if (priceError) throw priceError;
-
-        res.status(200).json({ success: true, message: 'Product updated successfully.' });
-    } catch (err) {
-        console.error('Error updating product:', err.message);
-        res.status(500).json({ error: 'Failed to update product: ' + err.message });
-    }
-});
-
-router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
-    try {
-        const { data: product, error } = await supabase
-            .from('product')
-            .update({ is_deleted: true })
-            .eq('prodcode', req.params.prodcode)
-            .eq('is_deleted', false)
-            .select('prodcode')
-            .maybeSingle();
         if (error) throw error;
         if (!product) return res.status(404).json({ error: 'Product not found.' });
 
-        res.status(200).json({ success: true, message: 'Product deleted successfully.' });
+        return res.status(200).json({ success: true, message: 'Product deleted successfully.' });
     } catch (err) {
         console.error('Error deleting product:', err.message);
-        res.status(500).json({ error: 'Failed to delete product: ' + err.message });
+        return res.status(500).json({ error: 'Failed to delete product: ' + err.message });
+    }
+});
+
+// PATCH /api/admin/product/:prodcode/restore
+router.patch(
+    '/product/:prodcode/restore',
+    requireAuth,
+    requireOneOfRights('product', ['restore-product', 'edit-product']),
+    async (req, res) => {
+        const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+        if (!prodcode) {
+            return res.status(400).json({ error: 'Product code is required.' });
+        }
+
+        try {
+            const { data: target, error: targetError } = await supabase
+                .from('product')
+                .select('prodcode, is_deleted')
+                .eq('prodcode', prodcode)
+                .maybeSingle();
+
+            if (targetError) throw targetError;
+            if (!target) {
+                return res.status(404).json({ error: `Product "${prodcode}" not found.` });
+            }
+            if (!target.is_deleted) {
+                return res.status(400).json({ error: `Product "${prodcode}" is already active.` });
+            }
+
+            const { data: activeDup, error: dupError } = await supabase
+                .from('product')
+                .select('prodcode')
+                .ilike('prodcode', prodcode)
+                .eq('is_deleted', false)
+                .maybeSingle();
+
+            if (dupError) throw dupError;
+            if (activeDup) {
+                return res.status(409).json({
+                    error: `Cannot restore "${prodcode}" because an active product with that code already exists.`
+                });
+            }
+
+            const { data: restored, error: restoreError } = await supabase
+                .from('product')
+                .update({ is_deleted: false })
+                .eq('prodcode', prodcode)
+                .eq('is_deleted', true)
+                .select('prodcode, description, unit, is_deleted')
+                .maybeSingle();
+
+            if (restoreError) throw restoreError;
+            if (!restored) {
+                return res.status(404).json({ error: `Inactive product "${prodcode}" could not be restored.` });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: `Product "${prodcode}" restored to active status.`,
+                product: restored
+            });
+        } catch (err) {
+            console.error('Error restoring product:', err.message);
+            return res.status(500).json({ error: 'Failed to restore product: ' + err.message });
+        }
+    }
+);
+
+// GET /api/admin/product/:prodcode/prices
+router.get('/product/:prodcode/prices', requireAuth, requireAnyRight('product'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+
+    try {
+        const { data: product, error: prodError } = await supabase
+            .from('product')
+            .select('prodcode, description, unit, is_deleted')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+
+        if (prodError) throw prodError;
+        if (!product) {
+            return res.status(404).json({ error: `Product "${prodcode}" not found.` });
+        }
+
+        const { data: rows, error: priceError } = await supabase
+            .from('pricehist')
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .eq('prodcode', prodcode)
+            .eq('is_deleted', false)
+            .order('effdate', { ascending: false });
+
+        if (priceError) throw priceError;
+
+        const today = TODAY_ISO();
+        const activeRow = (rows || []).find(r => String(r.effdate) <= today);
+        const activeEffdate = activeRow ? String(activeRow.effdate) : null;
+
+        const prices = (rows || []).map(row => {
+            const eff = String(row.effdate);
+            let status = 'Superseded';
+            if (eff > today) {
+                status = 'Scheduled';
+            } else if (eff === activeEffdate) {
+                status = 'Active';
+            }
+            return {
+                prodcode: row.prodcode,
+                effdate: eff,
+                unitprice: formatDecimalStr(row.unitprice) ?? String(row.unitprice),
+                status
+            };
+        });
+
+        return res.status(200).json({
+            product,
+            today,
+            prices
+        });
+    } catch (err) {
+        console.error('Error loading price history:', err.message);
+        return res.status(500).json({ error: 'Failed to load price history: ' + err.message });
+    }
+});
+
+// POST /api/admin/product/:prodcode/prices
+router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('product', 'add-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const unitprice = normalizePositiveDecimal(req.body.unitprice);
+    const effdate = normalizeIsoDate(req.body.effdate);
+
+    if (!prodcode) {
+        return res.status(400).json({ error: 'Product code is required.' });
+    }
+    if (!unitprice) {
+        return res.status(400).json({ error: 'Price must be a valid decimal greater than 0.' });
+    }
+    if (!effdate) {
+        return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        const { data: existing, error: dupError } = await supabase
+            .from('pricehist')
+            .select('prodcode, effdate')
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .eq('is_deleted', false)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+        if (existing) {
+            return res.status(409).json({
+                error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+            });
+        }
+
+        const { data: created, error: insertError } = await supabase
+            .from('pricehist')
+            .insert({
+                prodcode,
+                unitprice,
+                effdate,
+                is_deleted: false
+            })
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .single();
+
+        if (insertError) {
+            if (insertError.code === '23505') {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+                });
+            }
+            throw insertError;
+        }
+
+        return res.status(201).json({
+            success: true,
+            message: 'Price entry added successfully.',
+            price: created
+        });
+    } catch (err) {
+        console.error('Error creating price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to create price entry: ' + err.message });
+    }
+});
+
+// PUT /api/admin/product/:prodcode/prices/:effdate
+router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const originalEffDate = normalizeIsoDate(req.params.effdate);
+    const nextEffDate = req.body.effdate !== undefined ? normalizeIsoDate(req.body.effdate) : originalEffDate;
+    const unitprice = normalizePositiveDecimal(req.body.unitprice);
+
+    if (!prodcode || !originalEffDate || !nextEffDate) {
+        return res.status(400).json({ error: 'Product code and valid YYYY-MM-DD effective date are required.' });
+    }
+    if (!unitprice) {
+        return res.status(400).json({ error: 'Price must be a valid decimal greater than 0.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        if (nextEffDate !== originalEffDate) {
+            const { data: conflict, error: conflictError } = await supabase
+                .from('pricehist')
+                .select('prodcode, effdate')
+                .eq('prodcode', prodcode)
+                .eq('effdate', nextEffDate)
+                .eq('is_deleted', false)
+                .maybeSingle();
+
+            if (conflictError) throw conflictError;
+            if (conflict) {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
+                });
+            }
+        }
+
+        const { data: updated, error: updateError } = await supabase
+            .from('pricehist')
+            .update({ unitprice, effdate: nextEffDate })
+            .eq('prodcode', prodcode)
+            .eq('effdate', originalEffDate)
+            .eq('is_deleted', false)
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .maybeSingle();
+
+        if (updateError) {
+            if (updateError.code === '23505') {
+                return res.status(409).json({
+                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
+                });
+            }
+            throw updateError;
+        }
+        if (!updated) {
+            return res.status(404).json({ error: 'Active price entry not found.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'Price entry updated successfully.',
+            price: updated
+        });
+    } catch (err) {
+        console.error('Error updating price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to update price entry: ' + err.message });
+    }
+});
+
+// DELETE /api/admin/product/:prodcode/prices/:effdate
+router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'delete-price'), async (req, res) => {
+    const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
+    const effdate = normalizeIsoDate(req.params.effdate);
+
+    if (!prodcode || !effdate) {
+        return res.status(400).json({ error: 'Product code and valid YYYY-MM-DD effective date are required.' });
+    }
+
+    try {
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        const { data: deletedRow, error: deleteError } = await supabase
+            .from('pricehist')
+            .update({ is_deleted: true })
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .eq('is_deleted', false)
+            .select('prodcode, effdate, is_deleted')
+            .maybeSingle();
+
+        if (deleteError) throw deleteError;
+        if (!deletedRow) {
+            return res.status(404).json({ error: 'Active price entry not found.' });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: `Price entry for ${effdate} deleted.`
+        });
+    } catch (err) {
+        console.error('Error deleting price entry:', err.message);
+        return res.status(500).json({ error: 'Failed to delete price entry: ' + err.message });
     }
 });
 
@@ -562,7 +1429,7 @@ router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-emp
 });
 
 // ---------------------------------------------------------
-// SALES MANAGEMENT ROUTES (Protected by requireAdmin)
+// SALES MANAGEMENT ROUTES
 // ---------------------------------------------------------
 
 router.get('/sales/options', requireAuth, async (req, res) => {
@@ -640,7 +1507,7 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
         const transno = `TR-${Date.now()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
         const { data: sale, error: saleError } = await supabase.rpc('create_sale_transaction', {
             p_transno: transno,
-            p_salesdate: new Date().toISOString().slice(0, 10),
+            p_salesdate: TODAY_ISO(),
             p_custno: custno,
             p_empno: empno,
             p_items: normalizedItems
@@ -656,7 +1523,6 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
 });
 
 router.get('/sales', requireAuth, async (req, res) => {
-    console.log('[API] GET /api/admin/sales called');
     try {
         const { data: salesRecords, error: salesError } = await supabase
             .from('sales')
@@ -681,8 +1547,8 @@ router.get('/sales', requireAuth, async (req, res) => {
         (customerRes.data || []).forEach(c => { customerMap[c.custno] = c.custname; });
 
         const employeeMap = {};
-        (employeeRes.data || []).forEach(e => { 
-            employeeMap[e.empno] = `${e.firstname || ''} ${e.lastname || ''}`.trim(); 
+        (employeeRes.data || []).forEach(e => {
+            employeeMap[e.empno] = `${e.firstname || ''} ${e.lastname || ''}`.trim();
         });
 
         const latestPrices = {};
@@ -717,12 +1583,11 @@ router.get('/sales', requireAuth, async (req, res) => {
         });
 
         res.status(200).json({ success: true, sales: formattedSales });
-    } catch (err) { 
+    } catch (err) {
         console.error('Error fetching sales:', err.message);
         res.status(500).json({ error: 'Failed to load sales records: ' + err.message });
     }
 });
-
 
 // ---------------------------------------------------------
 // REPORT ROUTES (Read-only)
@@ -790,7 +1655,7 @@ async function requireReportRight(req, res, next) {
     }
 }
 
-router.get('/reports/options', requireAnyRight('reports'), async (req, res) => {
+router.get('/reports/options', requireAuth, requireAnyRight('reports'), async (req, res) => {
     try {
         const { data, error } = await supabase
             .from('employee_active')
@@ -983,14 +1848,10 @@ router.delete('/reports/rights/:userId/:reportKey', requireAdmin, async (req, re
     res.status(204).send();
 });
 
-
 // ---------------------------------------------------------
 // GRANULAR RIGHTS MANAGEMENT ROUTES (Protected by requireAdmin)
 // ---------------------------------------------------------
 
-// ==========================================
-// GET User Rights
-// ==========================================
 router.get('/users/:userId/rights', requireAdmin, async (req, res) => {
     const { userId } = req.params;
 
@@ -1000,7 +1861,7 @@ router.get('/users/:userId/rights', requireAdmin, async (req, res) => {
             .select('module_name, action_key, is_allowed')
             .eq('user_id', String(userId))
             .eq('is_deleted', false)
-            .eq('is_allowed', true); // Ensures only active permissions are fetched
+            .eq('is_allowed', true);
 
         if (error) throw error;
 
@@ -1015,17 +1876,8 @@ router.get('/users/:userId/rights', requireAdmin, async (req, res) => {
     }
 });
 
-// ==========================================
-// PUT Update User Right (Supports Single Toggles & Arrays)
-// ==========================================
-router.put('/users/:id/rights', async (req, res) => {
+router.put('/users/:id/rights', requireAdmin, async (req, res) => {
     try {
-        // Ensure the logged-in user has admin privileges
-        const userRoleId = Number(req.session.roleId);
-        if (userRoleId !== 1 && userRoleId !== 2) { 
-            return res.status(403).json({ error: 'Forbidden. Administrator privileges required.' });
-        }
-
         const targetUserId = req.params.id;
         const body = req.body;
 
@@ -1045,7 +1897,6 @@ router.put('/users/:id/rights', async (req, res) => {
             return res.status(400).json({ error: 'Invalid payload: no valid rights data provided.' });
         }
 
-        // Loop and upsert into Supabase user_rights table
         for (const right of rightsToProcess) {
             const { error: upsertError } = await supabase
                 .from('user_rights')
@@ -1071,17 +1922,15 @@ router.put('/users/:id/rights', async (req, res) => {
     }
 });
 
-// ==========================================
-// REPORTS & ANALYTICS API ENDPOINTS
-// ==========================================
+// ---------------------------------------------------------
+// ADDITIONAL REPORTS & LOOKUP ROUTES
+// ---------------------------------------------------------
 
-// 1. Top Customers by Sales
 router.get('/reports/top-customers', requireAuth, async (req, res) => {
     try {
-        const { fromDate, toDate, topN = 10 } = req.query;
-        // Adjust table/column names to fit your exact schema if needed
+        const { topN = 10 } = req.query;
         const { data, error } = await supabase
-            .from('sales_summary_view') // or your custom join query
+            .from('sales_summary_view')
             .select('custno, custname, totalSales')
             .order('totalSales', { ascending: false })
             .limit(Number(topN));
@@ -1094,11 +1943,10 @@ router.get('/reports/top-customers', requireAuth, async (req, res) => {
     }
 });
 
-// 2. Product Master List
 router.get('/reports/product-master', requireAuth, async (req, res) => {
     try {
         const { data, error } = await supabase
-            .from('app_product') // Adjust to your product table name
+            .from('app_product')
             .select('prodcode, description, unit, unitprice')
             .order('prodcode', { ascending: true });
 
@@ -1110,7 +1958,6 @@ router.get('/reports/product-master', requireAuth, async (req, res) => {
     }
 });
 
-// 3. Top Products by Sales
 router.get('/reports/top-products', requireAuth, async (req, res) => {
     try {
         const { topN = 10 } = req.query;
@@ -1128,7 +1975,6 @@ router.get('/reports/top-products', requireAuth, async (req, res) => {
     }
 });
 
-// 4. Active Employees Directory
 router.get('/reports/active-employees', requireAuth, async (req, res) => {
     try {
         const { data, error } = await supabase
@@ -1145,7 +1991,6 @@ router.get('/reports/active-employees', requireAuth, async (req, res) => {
     }
 });
 
-// 5. Complete Employee Roster
 router.get('/reports/all-employees', requireAuth, async (req, res) => {
     try {
         const { data, error } = await supabase
@@ -1161,36 +2006,13 @@ router.get('/reports/all-employees', requireAuth, async (req, res) => {
     }
 });
 
-// 6. Employee Options Dropdown (Used for Employee History filter)
-router.get('/reports/options', requireAnyRight('reports'), async (req, res) => {
-    try {
-        const { data, error } = await supabase
-            .from('employee')
-            .select('empno, firstname, lastname')
-            .eq('is_deleted', false);
-
-        if (error) throw error;
-        const employees = (data || []).map(e => ({
-            empno: e.empno,
-            empname: e.empname || `${e.firstname || ''} ${e.lastname || ''}`.trim()
-        }));
-
-        return res.status(200).json({ employees });
-    } catch (err) {
-        console.error('Error fetching employee options:', err);
-        return res.status(500).json({ error: 'Failed to load options.' });
-    }
-});
-
-// 7. Employee Job & Salary History
-router.get('/reports/employee-history', async (req, res) => {
+router.get('/reports/employee-history', requireAuth, async (req, res) => {
     try {
         const { empNo } = req.query;
         if (!empNo) {
             return res.status(400).json({ error: 'empno is required' });
         }
 
-        // Fetch employee info
         const { data: emp, error: empErr } = await supabase
             .from('employee')
             .select('*')
@@ -1199,7 +2021,6 @@ router.get('/reports/employee-history', async (req, res) => {
 
         if (empErr) throw empErr;
 
-        // Fetch job history for this employee
         const { data: history, error: histErr } = await supabase
             .from('jobhistory')
             .select('*')
@@ -1226,7 +2047,7 @@ router.get('/reports/employee-history', async (req, res) => {
         res.status(500).json({ error: 'Failed to generate report.' });
     }
 });
-// 8. Top Sales Transactions
+
 router.get('/reports/top-sales', requireAuth, async (req, res) => {
     try {
         const { topN = 10 } = req.query;
@@ -1244,53 +2065,7 @@ router.get('/reports/top-sales', requireAuth, async (req, res) => {
     }
 });
 
-// ==========================================
-// GET Employees with Latest Job & Department
-// ==========================================
-router.use(requireAuth);
-router.get('/employees', async (req, res) => {
-    try {
-        // Query employees along with their job history records
-        const { data: employees, error } = await supabase
-            .from('employee')
-            .select(`
-                *,
-                jobhistory (
-                    empno,
-                    jobcode,
-                    deptcode,
-                    effdate,
-                    is_deleted
-                )
-            `)
-
-        if (error) throw error;
-
-        // Process records to extract the latest active job and department code
-        const formattedEmployees = (employees || []).map(emp => {
-            const historyList = (emp.jobhistory || [])
-                .filter(jh => !jh.is_deleted)
-                .sort((a, b) => new Date(b.effdate) - new Date(a.effdate));
-
-            const latest = historyList[0] || {};
-
-            return {
-                empno: emp.empno,
-                empname: emp.empname || `${emp.first_name || ''} ${emp.last_name || ''}`.trim(),
-                jobcode: latest.jobcode || emp.jobcode || 'N/A',
-                deptcode: latest.deptcode || emp.deptcode || 'N/A',
-                status: emp.status || 'Active'
-            };
-        });
-
-        res.status(200).json({ employees: formattedEmployees });
-    } catch (err) {
-        console.error('Error fetching employees:', err);
-        res.status(500).json({ error: err.message });
-    }
-});
-// --- 2. JOBS REGISTRY ---
-router.get('/jobs', async (req, res) => {
+router.get('/jobs', requireAuth, async (req, res) => {
     try {
         const { data, error } = await supabase.from('job').select('*');
         if (error) throw error;
@@ -1300,8 +2075,7 @@ router.get('/jobs', async (req, res) => {
     }
 });
 
-// GET /api/admin/departments
-router.get('/departments', async (req, res) => {
+router.get('/departments', requireAuth, async (req, res) => {
     try {
         const { data: depts, error } = await supabase
             .from('department')
@@ -1314,4 +2088,5 @@ router.get('/departments', async (req, res) => {
         res.status(500).json({ error: err.message });
     }
 });
+
 export default router;
