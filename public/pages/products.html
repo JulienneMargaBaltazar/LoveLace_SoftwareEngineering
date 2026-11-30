@@ -77,8 +77,12 @@
             font-size: 0.9rem;
             transition: color 0.15s;
         }
-        .action-icon-btn:hover {
+        .action-icon-btn:hover:not(:disabled) {
             color: #111827;
+        }
+        .page-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
     </style>
 </head>
@@ -126,12 +130,11 @@
                 <p class="text-xs text-gray-500">Manage catalog inventory, units, and active pricing history.</p>
             </div>
             <div class="flex items-center gap-6">
-
                 <!-- Status Filter Tabs matching Figma -->
                 <div class="filter-tabs">
-                    <button class="tab-btn active" onclick="switchProductTab('all', event)">All Products</button>
-                    <button class="tab-btn" onclick="switchProductTab('active', event)">Active</button>
-                    <button class="tab-btn" onclick="switchProductTab('inactive', event)">Inactive</button>
+                    <button type="button" class="tab-btn active" onclick="switchProductTab('all', event)">All Products</button>
+                    <button type="button" class="tab-btn" onclick="switchProductTab('active', event)">Active</button>
+                    <button type="button" class="tab-btn" onclick="switchProductTab('inactive', event)">Inactive</button>
                 </div>
                 <span id="roleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
             </div>
@@ -139,31 +142,31 @@
 
         <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
 
-           <!-- Table Controls Toolbar -->
-        <div class="flex justify-between items-center gap-3 flex-wrap">
-            <div class="flex items-center gap-2">
-                <button id="filterBtn" type="button" class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                    <i class="fa-solid fa-filter"></i> <span id="filterBtnLabel">Filter</span>
-                    <select id="unitFilter" class="ml-2 bg-transparent border-none focus:outline-none text-xs">
-                        <option value="all">All Units</option>
-                        <option value="ea">ea</option>
-                        <option value="pc">pc</option>
-                    </select>
-                </button>
-        </div>
-
-            <div class="flex items-center gap-3">
-                <div class="relative">
-                    <input type="text" id="searchInput" placeholder="Search code or description..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+            <!-- Table Controls Toolbar -->
+            <div class="flex justify-between items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <button id="filterBtn" type="button" class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-filter"></i> <span id="filterBtnLabel">Filter</span>
+                        <select id="unitFilter" onclick="event.stopPropagation()" class="ml-2 bg-transparent border-none focus:outline-none text-xs cursor-pointer">
+                            <option value="all">All Units</option>
+                            <option value="ea">ea</option>
+                            <option value="pc">pc</option>
+                        </select>
+                    </button>
                 </div>
-                <button id="addProductBtn" type="button" onclick="openProductModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                    <i class="fa-solid fa-plus"></i> Add Product
-                </button>
-                <button id="refreshBtn" type="button" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
-                    <i id="refreshIcon" class="fa-solid fa-rotate"></i>
-                </button>
+
+                <div class="flex items-center gap-3">
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="Search code or description..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                    </div>
+                    <button id="addProductBtn" type="button" onclick="openProductModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> Add Product
+                    </button>
+                    <button id="refreshBtn" type="button" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
+                        <i id="refreshIcon" class="fa-solid fa-rotate"></i>
+                    </button>
+                </div>
             </div>
-        </div>
 
             <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
 
@@ -190,75 +193,121 @@
                     </table>
                 </div>
 
-<!-- Table Footer Pagination Bar -->
-<div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-    <span id="paginationInfo">Showing 0 of 0</span>
-    <div class="pagination-controls flex items-center gap-2">
-        <button id="prevPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Previous page">
-            <i class="fa-solid fa-chevron-left"></i>
-        </button>
-        <span id="pageIndicator" class="font-medium text-gray-700">Page 1 of 1</span>
-        <button id="nextPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Next page">
-            <i class="fa-solid fa-chevron-right"></i>
-        </button>
-    </div>
-</div>
+                <!-- Table Footer Pagination Bar -->
+                <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                    <span id="paginationInfo">Showing 0 of 0</span>
+                    <div class="pagination-controls flex items-center gap-2">
+                        <button id="prevPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Previous page">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <span id="pageIndicator" class="font-medium text-gray-700">Page 1 of 1</span>
+                        <button id="nextPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Next page">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
     </main>
 
-<!-- Product Form Modal (Add / Edit) -->
-<div id="productModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
-    <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-md overflow-hidden">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <h3 id="modalTitle" class="font-bold text-gray-900 text-base">Add New Product</h3>
-            <button type="button" onclick="closeProductModal()" class="text-gray-400 hover:text-gray-600 transition">
-                <i class="fa-solid fa-xmark text-lg"></i>
-            </button>
+    <!-- Product Form Modal (Add / Edit) -->
+    <div id="productModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <h3 id="modalTitle" class="font-bold text-gray-900 text-base">Add New Product</h3>
+                <button type="button" onclick="closeProductModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="productForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="modalOriginalProdCode">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Product Code *</label>
+                    <input type="text" id="prodcode" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Description *</label>
+                    <textarea id="description" rows="2" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"></textarea>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 mb-1">Unit *</label>
+                        <input type="text" id="unit" placeholder="e.g. ea, pc" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    </div>
+                    <div id="unitPriceFieldWrapper">
+                        <label id="unitPriceLabel" class="block text-xs font-semibold text-gray-700 mb-1">Unit Price *</label>
+                        <input type="number" step="0.01" min="0.01" id="unitprice" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div id="modalFormError" class="text-xs text-red-600 font-medium"></div>
+                <div class="flex items-center justify-end gap-3 pt-2 border-t border-gray-100">
+                    <button type="button" onclick="closeProductModal()" class="px-4 py-2 border border-gray-300 text-gray-700 text-xs font-semibold rounded-md hover:bg-gray-50 transition">Cancel</button>
+                    <button type="submit" id="saveProductBtn" class="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-md hover:bg-blue-700 transition">Save Product</button>
+                </div>
+            </form>
         </div>
-        <form id="productForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
-            <input type="hidden" id="modalOriginalProdCode">
-            <div>
-                <label for="prodcode" class="block text-xs font-semibold text-gray-700 mb-1">Product Code *</label>
-                <input type="text" id="prodcode" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500">
-            </div>
-            <div>
-                <label for="description" class="block text-xs font-semibold text-gray-700 mb-1">Description *</label>
-                <textarea id="description" rows="2" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"></textarea>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                    <label for="unit" class="block text-xs font-semibold text-gray-700 mb-1">Unit *</label>
-                    <select id="unit" name="unit" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm bg-white text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                        <option value="" disabled selected>Select unit</option>
-                        <option value="ea">ea</option>
-                        <option value="pc">pc</option>
-                    </select>
-                </div>
-                <div>
-                    <label id="priceLabel" for="unitprice" class="block text-xs font-semibold text-gray-700 mb-1">Initial Price *</label>
-                    <input type="number" id="unitprice" name="unitprice" step="0.01" min="0" required placeholder="0.00"
-                        class="w-full px-3 py-2 border border-gray-300 rounded-md text-sm text-gray-800 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                </div>
-            </div>
-            <div id="modalFormError" class="text-xs text-red-600 font-medium"></div>
-            <div class="flex items-center justify-end gap-2 pt-4 border-t border-gray-100">
-                <button id="cancelModalBtn" type="button" onclick="closeProductModal()"
-                    class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-semibold rounded-md">
-                    Cancel
-                </button>
-                <button id="saveProductBtn" type="submit"
-                    class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md">
-                    Save Product
-                </button>
-            </div>
-        </form>
     </div>
-</div>
+
+    <!-- Price History Modal -->
+    <div id="priceHistoryModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-gray-900 text-base">Price History — <span id="phProdCode" class="font-mono text-blue-600"></span></h3>
+                    <p id="phProdDesc" class="text-xs text-gray-500"></p>
+                </div>
+                <button type="button" onclick="closePriceHistoryModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-5">
+                <!-- Add / Edit Price Form -->
+                <form id="priceEntryForm" onsubmit="handlePriceFormSubmit(event)" class="bg-gray-50 p-4 rounded-lg border border-gray-200 space-y-3">
+                    <input type="hidden" id="phOriginalEffdate">
+                    <div class="flex items-center justify-between">
+                        <span id="phFormTitle" class="text-xs font-bold uppercase tracking-wider text-gray-700">Add New Price Entry</span>
+                        <button type="button" id="phCancelEditBtn" onclick="resetPriceEntryForm()" class="hidden text-xs text-gray-500 hover:text-gray-800 underline">Cancel Edit</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Effective Date *</label>
+                            <input type="date" id="phEffdate" required class="w-full px-3 py-2 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 mb-1">Unit Price (> 0) *</label>
+                            <input type="number" step="0.01" min="0.01" id="phUnitprice" required placeholder="0.00" class="w-full px-3 py-2 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        </div>
+                        <div>
+                            <button type="submit" id="phSubmitBtn" class="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md transition">
+                                Add Price
+                            </button>
+                        </div>
+                    </div>
+                    <div id="phFormError" class="text-xs text-red-600 font-medium"></div>
+                </form>
+
+                <!-- Price History Table -->
+                <div class="border border-gray-200 rounded-lg overflow-hidden max-h-72 overflow-y-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-gray-100 border-b border-gray-200 text-gray-700 uppercase">
+                            <tr>
+                                <th class="py-2.5 px-4">Effective Date</th>
+                                <th class="py-2.5 px-4">Unit Price</th>
+                                <th class="py-2.5 px-4">Status</th>
+                                <th class="py-2.5 px-4 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="priceHistoryTableBody" class="divide-y divide-gray-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Script Logic -->
     <script>
-        const unitCycle = ['all', 'ea', 'pc'];
-        let unitIndex = 0;
-        let selectedUnit = 'all';
         let currentUserId = null;
         let currentUserRoleId = null;
         let productData = [];
@@ -266,11 +315,21 @@
         let currentPage = 1;
         const pageSize = 25;
         let totalPages = 1;
+        let activePriceHistoryProdCode = null;
+        let searchDebounceTimer = null;
 
         function mapTabToApiStatus(tab) {
             if (tab === 'inactive' || tab === 'deleted' || tab === 'archived') return 'deleted';
             if (tab === 'all') return 'all';
             return 'active';
+        }
+
+        function formatExactDecimal(val) {
+            if (val === null || val === undefined || val === '') return null;
+            const str = String(val).trim();
+            if (!/^\d+(\.\d+)?$/.test(str)) return null;
+            const [whole, frac = ''] = str.split('.');
+            return `${whole}.${frac.padEnd(2, '0').slice(0, 2)}`;
         }
 
         async function checkSession() {
@@ -314,7 +373,7 @@
                 pageSize: String(pageSize),
                 status
             });
-            
+
             if (q) params.set('q', q);
             if (unit && unit !== 'all') params.set('unit', unit);
 
@@ -362,103 +421,63 @@
             }
         }
 
-        async function handleRestoreProduct(encodedProdCode) {
-        const prodcode = decodeURIComponent(encodedProdCode);
+        function renderProductTable(products) {
+            const tbody = document.getElementById('productTableBody');
+            if (!tbody) return;
 
-         try {
-            const res = await fetch(`/api/admin/product/${encodeURIComponent(prodcode)}/restore`, {
-            method: 'PATCH'
-            });
-        const data = await res.json().catch(() => ({}));
-
-        if (!res.ok) {
-            alert(data.error || `Failed to restore product "${prodcode}".`);
-            return;
+            if (!Array.isArray(products) || products.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No product records found.</td></tr>`;
+                return;
             }
 
-        if (typeof fetchProductDirectory === 'function') {
-            await fetchProductDirectory(currentPage || 1);
+            tbody.innerHTML = products.map(product => {
+                const prodcode = product.prodcode || product.code || 'N/A';
+                const description = product.description || product.prodname || 'N/A';
+                const unit = product.unit || 'N/A';
+                const rawPrice = product.active_price ?? product.unitprice ?? product.price;
+                const formattedPrice = formatExactDecimal(rawPrice);
+                const priceDisplay = formattedPrice ?? 'No active price';
+                const isInactive = !!(product.is_deleted || product.status === 'Inactive' || product.status === 'inactive' || product.is_blocked);
+                const stamp = product.stamp || product.updated_at || product.created_at || 'N/A';
+
+                return `
+                    <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
+                        <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${escapeHtml(String(prodcode))}</td>
+                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(String(description))}</td>
+                        <td class="py-4 px-6 text-xs text-gray-600 align-middle">${escapeHtml(String(unit))}</td>
+                        <td class="py-4 px-6 font-mono text-xs font-semibold ${priceDisplay === 'No active price' ? 'text-amber-600' : 'text-gray-800'} align-middle">${escapeHtml(priceDisplay)}</td>
+                        <td class="py-4 px-6 align-middle">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
+                                <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${isInactive ? 'Inactive' : 'Active'}
+                            </span>
+                        </td>
+                        <td class="py-4 px-6 text-xs text-gray-500 font-mono align-middle">${escapeHtml(String(stamp))}</td>
+                        <td class="py-4 px-6 text-right align-middle">
+                            <div class="inline-flex items-center gap-2 justify-end">
+                                <button type="button" onclick="openPriceHistoryModal('${escapeHtml(String(prodcode))}')" 
+                                        class="action-icon-btn text-indigo-600 hover:text-indigo-800 ${isInactive ? 'opacity-40 cursor-not-allowed' : ''}" 
+                                        ${isInactive ? 'disabled' : ''}
+                                        title="Price History">
+                                    <i class="fa-solid fa-tags"></i>
+                                </button>
+                                <button type="button" onclick="openProductModal('${escapeHtml(String(prodcode))}')" 
+                                        class="action-icon-btn ${isInactive ? 'opacity-40 cursor-not-allowed' : ''}" 
+                                        ${isInactive ? 'disabled' : ''}
+                                        title="Edit">
+                                    <i class="fa-regular fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" onclick="deleteProduct('${escapeHtml(String(prodcode))}')" 
+                                        class="action-icon-btn text-red-600 hover:text-red-800 ${isInactive ? 'opacity-40 cursor-not-allowed' : ''}" 
+                                        ${isInactive ? 'disabled' : ''}
+                                        title="Delete">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
         }
-        } catch (err) {
-        console.error('Restore error:', err);
-        alert('Error restoring product: ' + err.message);
-        }
-        }
-        function renderProductRowActions(product) {
-        const isDeleted = Boolean(product.is_deleted) || product.status === 'inactive';
-        const encodedCode = encodeURIComponent(product.prodcode);
-
-        if (isDeleted) {
-        return `
-            <button type="button" onclick="handleRestoreProduct('${encodedCode}')"
-                class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-xs font-semibold transition">
-                Restore
-            </button>
-        `;
-        }
-
-        return `
-        <div class="flex items-center justify-end gap-1.5">
-            <button type="button" onclick="openEditProductModal('${encodedCode}')"
-                class="px-2.5 py-1 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded text-xs font-semibold transition">
-                Edit
-            </button>
-            <button type="button" onclick="handleSoftDeleteProduct('${encodedCode}')"
-                class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded text-xs font-semibold transition">
-                Delete
-            </button>
-        </div>
-            `;
-        }
-
-       function renderProductTable(products) {
-    const tbody = document.getElementById('productTableBody');
-    if (!tbody) return;
-
-    if (!Array.isArray(products) || products.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No product records found.</td></tr>`;
-        return;
-    }
-
-    tbody.innerHTML = products.map(product => {
-        const prodcode = product.prodcode || product.code || 'N/A';
-        const description = product.description || product.prodname || 'N/A';
-        const unit = product.unit || 'N/A';
-        const rawPrice = product.active_price ?? product.unitprice ?? product.price;
-        const priceDisplay = (rawPrice === null || rawPrice === undefined || rawPrice === '' || !Number.isFinite(Number(rawPrice)))
-            ? 'No active price'
-            : Number(rawPrice).toFixed(2);
-        const isInactive = !!(product.is_deleted || product.status === 'Inactive' || product.status === 'inactive' || product.is_blocked);
-        const stamp = product.stamp || product.updated_at || product.created_at || 'N/A';
-        const safeCode = escapeHtml(String(prodcode));
-        const encodedCode = encodeURIComponent(String(prodcode));
-
-        const actionButtons = isInactive
-            ? `<button type="button" onclick="handleRestoreProduct('${encodedCode}')" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-xs font-semibold transition" title="Restore">Restore</button>`
-            : `
-                <div class="inline-flex items-center gap-2 justify-end">
-                    <button type="button" onclick="openProductModal('${safeCode}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
-                    <button type="button" onclick="deleteProduct('${safeCode}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
-                </div>
-            `;
-
-        return `
-            <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
-                <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${safeCode}</td>
-                <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(String(description))}</td>
-                <td class="py-4 px-6 text-xs text-gray-600 align-middle">${escapeHtml(String(unit))}</td>
-                <td class="py-4 px-6 font-mono text-xs font-semibold ${priceDisplay === 'No active price' ? 'text-amber-600' : 'text-gray-800'} align-middle">${escapeHtml(priceDisplay)}</td>
-                <td class="py-4 px-6 align-middle">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
-                        <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${isInactive ? 'Inactive' : 'Active'}
-                    </span>
-                </td>
-                <td class="py-4 px-6 text-xs text-gray-500 font-mono align-middle">${escapeHtml(String(stamp))}</td>
-                <td class="py-4 px-6 text-right align-middle">${actionButtons}</td>
-            </tr>
-        `;
-    }).join('');
-}
 
         function switchProductTab(tab, event) {
             currentTab = tab;
@@ -471,6 +490,9 @@
             const modal = document.getElementById('productModal');
             const title = document.getElementById('modalTitle');
             const errDiv = document.getElementById('modalFormError');
+            const unitPriceInput = document.getElementById('unitprice');
+            const unitPriceLabel = document.getElementById('unitPriceLabel');
+
             if (errDiv) errDiv.innerText = '';
             document.getElementById('productForm')?.reset();
             document.getElementById('modalOriginalProdCode').value = '';
@@ -485,10 +507,18 @@
                     document.getElementById('prodcode').setAttribute('readonly', true);
                     document.getElementById('description').value = product.description || product.prodname || '';
                     document.getElementById('unit').value = product.unit || '';
-                    document.getElementById('unitprice').value = product.active_price ?? product.unitprice ?? product.price ?? '';
+                    if (unitPriceInput) {
+                        unitPriceInput.value = '';
+                        unitPriceInput.removeAttribute('required');
+                    }
+                    if (unitPriceLabel) {
+                        unitPriceLabel.innerText = 'New Today Price (Optional)';
+                    }
                 }
-            } else if (title) {
-                title.innerText = 'Add New Product';
+            } else {
+                if (title) title.innerText = 'Add New Product';
+                if (unitPriceInput) unitPriceInput.setAttribute('required', true);
+                if (unitPriceLabel) unitPriceLabel.innerText = 'Unit Price *';
             }
 
             modal?.classList.remove('hidden');
@@ -507,12 +537,16 @@
             const errDiv = document.getElementById('modalFormError');
             if (errDiv) errDiv.innerText = '';
 
+            const rawUnitPrice = document.getElementById('unitprice').value.trim();
             const payload = {
                 prodcode: document.getElementById('prodcode').value.trim(),
                 description: document.getElementById('description').value.trim(),
-                unit: document.getElementById('unit').value.trim(),
-                unitprice: document.getElementById('unitprice').value
+                unit: document.getElementById('unit').value.trim()
             };
+
+            if (!originalProdCode || rawUnitPrice !== '') {
+                payload.unitprice = rawUnitPrice;
+            }
 
             const url = originalProdCode ? `/api/admin/product/${encodeURIComponent(originalProdCode)}` : '/api/admin/product';
             const method = originalProdCode ? 'PUT' : 'POST';
@@ -555,6 +589,154 @@
             }
         }
 
+        // ---------------------------------------------------------
+        // PRICE HISTORY MODAL & CLIENT LOGIC
+        // ---------------------------------------------------------
+
+        async function openPriceHistoryModal(prodcode) {
+            activePriceHistoryProdCode = prodcode;
+            document.getElementById('phProdCode').innerText = prodcode;
+            resetPriceEntryForm();
+            document.getElementById('priceHistoryModal').classList.remove('hidden');
+            document.getElementById('priceHistoryModal').classList.add('flex');
+            await loadPriceHistory(prodcode);
+        }
+
+        function closePriceHistoryModal() {
+            document.getElementById('priceHistoryModal').classList.remove('flex');
+            document.getElementById('priceHistoryModal').classList.add('hidden');
+            activePriceHistoryProdCode = null;
+        }
+
+        function resetPriceEntryForm() {
+            document.getElementById('priceEntryForm').reset();
+            document.getElementById('phOriginalEffdate').value = '';
+            document.getElementById('phFormTitle').innerText = 'Add New Price Entry';
+            document.getElementById('phSubmitBtn').innerText = 'Add Price';
+            document.getElementById('phCancelEditBtn').classList.add('hidden');
+            document.getElementById('phFormError').innerText = '';
+            document.getElementById('phEffdate').value = new Date().toISOString().slice(0, 10);
+        }
+
+        function startEditPriceEntry(effdate, unitprice) {
+            document.getElementById('phOriginalEffdate').value = effdate;
+            document.getElementById('phEffdate').value = effdate;
+            document.getElementById('phUnitprice').value = unitprice;
+            document.getElementById('phFormTitle').innerText = `Edit Price Entry (${effdate})`;
+            document.getElementById('phSubmitBtn').innerText = 'Update Price';
+            document.getElementById('phCancelEditBtn').classList.remove('hidden');
+            document.getElementById('phFormError').innerText = '';
+        }
+
+        async function loadPriceHistory(prodcode) {
+            const tbody = document.getElementById('priceHistoryTableBody');
+            tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-gray-400">Loading price history...</td></tr>`;
+
+            try {
+                const res = await fetch(`/api/admin/product/${encodeURIComponent(prodcode)}/prices`, { credentials: 'include' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load price history.');
+
+                document.getElementById('phProdDesc').innerText = data.product?.description || '';
+
+                if (!data.prices || data.prices.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-gray-400">No price history entries found.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = data.prices.map(entry => {
+                    const badgeClass = entry.status === 'Active'
+                        ? 'bg-green-100 text-green-700'
+                        : (entry.status === 'Scheduled' ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600');
+                    const formattedPrice = formatExactDecimal(entry.unitprice) ?? escapeHtml(String(entry.unitprice));
+
+                    return `
+                        <tr class="hover:bg-gray-50">
+                            <td class="py-2.5 px-4 font-mono font-medium text-gray-800">${escapeHtml(entry.effdate)}</td>
+                            <td class="py-2.5 px-4 font-mono font-semibold text-gray-900">${formattedPrice}</td>
+                            <td class="py-2.5 px-4">
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${badgeClass}">${escapeHtml(entry.status)}</span>
+                            </td>
+                            <td class="py-2.5 px-4 text-right space-x-2">
+                                <button type="button" onclick="startEditPriceEntry('${escapeHtml(entry.effdate)}', '${escapeHtml(String(entry.unitprice))}')" class="action-icon-btn" title="Edit Price">
+                                    <i class="fa-regular fa-pen-to-square"></i>
+                                </button>
+                                <button type="button" onclick="deletePriceEntry('${escapeHtml(entry.effdate)}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete Price">
+                                    <i class="fa-regular fa-trash-can"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-4 text-center text-red-600">${escapeHtml(err.message)}</td></tr>`;
+            }
+        }
+
+        function isPositiveDecimalString(str) {
+            if (!/^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/.test(str)) return false;
+            const [whole = '0', frac = ''] = str.split('.');
+            const scaled = BigInt(whole || '0') * 10000n + BigInt(frac.padEnd(4, '0'));
+            return scaled > 0n;
+        }
+
+        async function handlePriceFormSubmit(event) {
+            event.preventDefault();
+            if (!activePriceHistoryProdCode) return;
+
+            const errDiv = document.getElementById('phFormError');
+            errDiv.innerText = '';
+
+            const originalEffdate = document.getElementById('phOriginalEffdate').value;
+            const effdate = document.getElementById('phEffdate').value;
+            const unitprice = document.getElementById('phUnitprice').value.trim();
+
+            if (!isPositiveDecimalString(unitprice)) {
+                errDiv.innerText = 'Unit price must be a positive decimal amount greater than 0.';
+                return;
+            }
+
+            const isEdit = Boolean(originalEffdate);
+            const url = isEdit
+                ? `/api/admin/product/${encodeURIComponent(activePriceHistoryProdCode)}/prices/${encodeURIComponent(originalEffdate)}`
+                : `/api/admin/product/${encodeURIComponent(activePriceHistoryProdCode)}/prices`;
+
+            try {
+                const res = await fetch(url, {
+                    method: isEdit ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ effdate, unitprice })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to save price entry.');
+
+                resetPriceEntryForm();
+                await Promise.all([loadPriceHistory(activePriceHistoryProdCode), fetchProductDirectory(currentPage)]);
+            } catch (err) {
+                errDiv.innerText = err.message;
+            }
+        }
+
+        async function deletePriceEntry(effdate) {
+            if (!activePriceHistoryProdCode) return;
+            if (!await AppDialog.confirm(`Delete price entry effective ${effdate}?`)) return;
+
+            try {
+                const res = await fetch(
+                    `/api/admin/product/${encodeURIComponent(activePriceHistoryProdCode)}/prices/${encodeURIComponent(effdate)}`,
+                    { method: 'DELETE', credentials: 'include' }
+                );
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to delete price entry.');
+
+                resetPriceEntryForm();
+                await Promise.all([loadPriceHistory(activePriceHistoryProdCode), fetchProductDirectory(currentPage)]);
+            } catch (err) {
+                document.getElementById('phFormError').innerText = err.message;
+            }
+        }
+
         function escapeHtml(str) {
             return (str || '').toString().replace(/[&<>'"]/g, tag => ({
                 '&': '&amp;',
@@ -579,9 +761,17 @@
                 fetchProductDirectory(1);
             });
 
+            document.getElementById('searchInput')?.addEventListener('input', () => {
+                clearTimeout(searchDebounceTimer);
+                searchDebounceTimer = setTimeout(() => {
+                    fetchProductDirectory(1);
+                }, 250);
+            });
+
             document.getElementById('searchInput')?.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
+                    clearTimeout(searchDebounceTimer);
                     fetchProductDirectory(1);
                 }
             });
@@ -617,8 +807,8 @@
         });
     </script>
 
-  <script src="/js/permissions.js"></script>
-  <script src="/js/layout.js"></script>
+    <script src="/js/permissions.js"></script>
+    <script src="/js/layout.js"></script>
     <script src="/js/dialog.js"></script>
 </body>
 </html>
