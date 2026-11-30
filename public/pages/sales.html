@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -100,22 +100,22 @@
             <small style="display:block; font-size:10px; color:#5C5C99; font-weight:normal;">by LoveLace</small>
         </div>
         <ul class="nav-menu">
-            <li class="nav-item"><a href="/dashboard">📊 Dashboard</a></li>
-            <li class="nav-item"><a href="/customers">👥 Customers</a></li>
-            <li class="nav-item"><a href="/products">📦 Products</a></li>
-            <li class="nav-item"><a href="/hr">👔 Human Resources</a></li>
-            <li class="nav-item active"><a href="/sales">💼 Sales</a></li>
-            <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
-            <li class="nav-item"><a href="settings.html">🔧 System Settings</a></li>
+            <li class="nav-item"><a href="/dashboard">ðŸ“Š Dashboard</a></li>
+            <li class="nav-item"><a href="/customers">ðŸ‘¥ Customers</a></li>
+            <li class="nav-item"><a href="/products">ðŸ“¦ Products</a></li>
+            <li class="nav-item"><a href="/hr">ðŸ‘” Human Resources</a></li>
+            <li class="nav-item active"><a href="/sales">ðŸ’¼ Sales</a></li>
+            <li class="nav-item" data-role="superadmin, admin"><a href="/users">âš™ï¸ User Management</a></li>
+            <li class="nav-item"><a href="settings.html">ðŸ”§ System Settings</a></li>
             
             <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
-                <a href="#" id="logoutBtn" style="color: #ef4444 !important;">🚪 Logout</a>
+                <a href="#" id="logoutBtn" style="color: #ef4444 !important;">ðŸšª Logout</a>
             </li>
         </ul>
 
         <div class="sidebar-profile">
             <div class="profile-info">
-                <div class="avatar">👑</div>
+                <div class="avatar">ðŸ‘‘</div>
                 <div class="profile-text">
                     <span class="username" id="userProfileInfo">Loading user...</span>
                     <span class="role">Superadmin</span>
@@ -193,7 +193,7 @@
 
                 <!-- Table Footer Pagination Bar -->
                 <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="paginationInfo">Showing 1–3 of 3</span>
+                    <span id="paginationInfo">Showing 1â€“3 of 3</span>
                     <div class="pagination-controls flex items-center gap-2">
                         <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
                         <span class="font-medium text-gray-700">Page 1 of 1</span>
@@ -299,6 +299,11 @@
 
         function renderSalesTable(sales) {
             const tbody = document.getElementById('salesTableBody');
+            const paginationInfo = document.getElementById('paginationInfo');
+            const count = Array.isArray(sales) ? sales.length : 0;
+            if (paginationInfo) {
+                paginationInfo.innerText = count === 0 ? 'Showing 0 of 0' : 'Showing 1–' + count + ' of ' + count;
+            }
 
             if (!Array.isArray(sales) || sales.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No sales transactions found.</td></tr>`;
@@ -483,3 +488,4 @@
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
+
