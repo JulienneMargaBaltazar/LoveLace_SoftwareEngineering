@@ -162,39 +162,32 @@ router.post('/login', async (req, res) => {
     req.session.firstName = user.first_name;
     req.session.lastName = user.last_name;
 
-    req.session.save((err) => {
-      if (err) {
-        console.error('Session save error:', err);
-        return res.status(500).json({ error: 'Internal server error during login.' });
-      }
-
-      if (user.is_first_login) {
-        return res.status(200).json({
-          requiresPasswordReset: true,
-          message: 'First-time login detected. Please update your password.'
-        });
-      }
-
-      let redirectUrl = '/dashboard.html';
-      const roleId = Number(user.role_id);
-      if (roleId === 1) {
-        redirectUrl = '/dashboard.html';
-      } else if (roleId === 2) {
-        redirectUrl = '/dashboard.html';
-      }
-
-      return res.status(200).json({ 
-        message: 'Login successful!',
-        redirectUrl,
-        user: {
-          id: user.user_id,
-          email: user.email,
-          first_name: user.first_name,
-          last_name: user.last_name,
-          status: user.status,
-          roleId: user.role_id
-        }
+    if (user.is_first_login) {
+      return res.status(200).json({
+        requiresPasswordReset: true,
+        message: 'First-time login detected. Please update your password.'
       });
+    }
+
+    let redirectUrl = '/dashboard.html';
+    const roleId = Number(user.role_id);
+    if (roleId === 1) {
+      redirectUrl = '/dashboard.html';
+    } else if (roleId === 2) {
+      redirectUrl = '/dashboard.html';
+    }
+
+    return res.status(200).json({ 
+      message: 'Login successful!',
+      redirectUrl,
+      user: {
+        id: user.user_id,
+        email: user.email,
+        first_name: user.first_name,
+        last_name: user.last_name,
+        status: user.status,
+        roleId: user.role_id
+      }
     });
 
   } catch (err) {
