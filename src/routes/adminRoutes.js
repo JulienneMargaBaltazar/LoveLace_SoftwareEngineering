@@ -31,6 +31,36 @@ const TODAY_ISO = () =>
 const escapeLikePattern = (value) =>
     value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
 
+// Guardrail: Extract authenticated actor userId from session or reject immediately
+function getActorUserId(req) {
+    const raw = req?.session?.userId;
+    const actorId = raw !== undefined && raw !== null ? String(raw).trim() : '';
+    return actorId || null;
+}
+
+// Map PostgreSQL RPC / Trigger SQLSTATE codes to clean HTTP status codes
+function mapRpcErrorToHttp(err) {
+    const code = String(err?.code || '');
+    const rawMessage = String(err?.message || 'Database mutation failed.');
+    const cleanedMessage = rawMessage
+        .replace(/^(NOT_FOUND|CONFLICT|BAD_REQUEST):\s*/i, '')
+        .trim();
+
+    if (code === '28000') {
+        return { status: 401, message: cleanedMessage };
+    }
+    if (code === 'P0002') {
+        return { status: 404, message: cleanedMessage };
+    }
+    if (code === '23505' || code === '23514' || /^CONFLICT:/i.test(rawMessage)) {
+        return { status: 409, message: cleanedMessage };
+    }
+    if (code === '22023' || /^BAD_REQUEST:/i.test(rawMessage)) {
+        return { status: 400, message: cleanedMessage };
+    }
+    return null;
+}
+
 export const requireModuleRight = (module, action) => async (req, res, next) => {
     if (req.session.roleId === 1 || req.session.roleId === 2) return next();
 
@@ -296,7 +326,7 @@ router.patch('/users/:userId/role', requireSuperadmin, async (req, res) => {
 });
 
 // ---------------------------------------------------------
-// CUSTOMER MANAGEMENT ROUTES
+// CUSTOMER MANAGEMENT ROUTES (Transaction-Scoped Audit RPCs)
 // ---------------------------------------------------------
 
 router.get('/customers', requireAuth, requireAnyRight('customer'), async (req, res) => {
@@ -377,6 +407,11 @@ router.get('/customers', requireAuth, requireAnyRight('customer'), async (req, r
 });
 
 router.post('/customers', requireAuth, requireModuleRight('customer', 'add-customer'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const custno = typeof req.body.custno === 'string' ? req.body.custno.trim() : '';
     const custname = typeof req.body.custname === 'string' ? req.body.custname.trim() : '';
     const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
@@ -401,17 +436,13 @@ router.post('/customers', requireAuth, requireModuleRight('customer', 'add-custo
     }
 
     try {
-        const { error } = await supabase
-            .from('customer')
-            .insert([{
-                custno,
-                custname,
-                address,
-                payterm,
-                stamp: new Date().toISOString(),
-                is_blocked: false,
-                is_deleted: false
-            }]);
+        const { error } = await supabase.rpc('rpc_create_customer', {
+            p_actor_user_id: actorUserId,
+            p_custno: custno,
+            p_custname: custname,
+            p_address: address,
+            p_payterm: payterm
+        });
 
         if (error) throw error;
 
@@ -420,6 +451,8 @@ router.post('/customers', requireAuth, requireModuleRight('customer', 'add-custo
         if (err?.code === '23505') {
             return res.status(409).json({ error: 'Error: customer already exists' });
         }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
 
         console.error('Error creating customer:', err.message);
         return res.status(500).json({ error: 'Failed to create customer: ' + err.message });
@@ -427,6 +460,11 @@ router.post('/customers', requireAuth, requireModuleRight('customer', 'add-custo
 });
 
 router.put('/customers/:custno', requireAuth, requireModuleRight('customer', 'edit-customer'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
     const custname = typeof req.body.custname === 'string' ? req.body.custname.trim() : '';
     const address = typeof req.body.address === 'string' ? req.body.address.trim() : '';
@@ -449,59 +487,25 @@ router.put('/customers/:custno', requireAuth, requireModuleRight('customer', 'ed
     }
 
     try {
-        const { data: existing, error: fetchError } = await supabase
-            .from('customer')
-            .select('custno, is_deleted')
-            .eq('custno', custno)
-            .maybeSingle();
-
-        if (fetchError) throw fetchError;
-        if (!existing) {
-            return res.status(404).json({ error: 'Customer not found.' });
-        }
-        if (existing.is_deleted) {
-            return res.status(409).json({ error: 'Soft-deleted customers cannot be edited unless restored first.' });
-        }
-
-        const { error } = await supabase
-            .from('customer')
-            .update({
-                custname,
-                address,
-                payterm,
-                stamp: new Date().toISOString()
-            })
-            .eq('custno', custno);
+        const { error } = await supabase.rpc('rpc_update_customer', {
+            p_actor_user_id: actorUserId,
+            p_custno: custno,
+            p_custname: custname,
+            p_address: address,
+            p_payterm: payterm
+        });
 
         if (error) throw error;
 
         return res.status(200).json({ success: true, message: 'Customer updated successfully.' });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating customer:', err.message);
         return res.status(500).json({ error: 'Failed to update customer: ' + err.message });
     }
 });
-
-const logCustomerAudit = async ({ actorUserId, action, custno, details }) => {
-    try {
-        const { error } = await supabase
-            .from('audit_log')
-            .insert([{
-                user_id: actorUserId ? String(actorUserId) : null,
-                module_name: 'customer',
-                action,
-                target_id: custno,
-                details: typeof details === 'string' ? details : JSON.stringify(details),
-                stamp: new Date().toISOString()
-            }]);
-
-        if (error) {
-            console.error('Audit log insert warning:', error.message);
-        }
-    } catch (err) {
-        console.error('Audit log error:', err.message);
-    }
-};
 
 const findBlockingCustomerRecords = async (custno) => {
     const blockers = [];
@@ -527,33 +531,23 @@ const findBlockingCustomerRecords = async (custno) => {
     return blockers;
 };
 
-// Soft-delete customer (NEVER physical DELETE)
+// Soft-delete customer (NEVER physical DELETE; trigger logs UPDATE via rpc_soft_delete_customer)
 router.delete(
     '/customers/:custno',
     requireAuth,
     requireModuleRight('customer', 'delete-customer'),
     async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
         const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
         if (!custno) {
             return res.status(400).json({ error: 'Customer number is required.' });
         }
 
         try {
-            const { data: existing, error: fetchError } = await supabase
-                .from('customer')
-                .select('custno, custname, is_deleted, deleted_at')
-                .eq('custno', custno)
-                .maybeSingle();
-
-            if (fetchError) throw fetchError;
-            if (!existing) {
-                return res.status(404).json({ error: 'Customer not found.' });
-            }
-
-            if (existing.is_deleted || existing.deleted_at) {
-                return res.status(409).json({ error: 'Customer is already archived.' });
-            }
-
             const blockers = await findBlockingCustomerRecords(custno);
             if (blockers.length > 0) {
                 return res.status(409).json({
@@ -562,26 +556,12 @@ router.delete(
                 });
             }
 
-            const now = new Date().toISOString();
-            const { data: updated, error: updateError } = await supabase
-                .from('customer')
-                .update({
-                    is_deleted: true,
-                    deleted_at: now,
-                    stamp: now
-                })
-                .eq('custno', custno)
-                .select('custno, custname, is_deleted, deleted_at')
-                .single();
-
-            if (updateError) throw updateError;
-
-            await logCustomerAudit({
-                actorUserId: req.session.userId,
-                action: 'SOFT_DELETE_CUSTOMER',
-                custno,
-                details: { custname: existing.custname, deleted_at: now }
+            const { data: updated, error } = await supabase.rpc('rpc_soft_delete_customer', {
+                p_actor_user_id: actorUserId,
+                p_custno: custno
             });
+
+            if (error) throw error;
 
             return res.status(200).json({
                 success: true,
@@ -589,55 +569,38 @@ router.delete(
                 customer: updated
             });
         } catch (err) {
+            const mapped = mapRpcErrorToHttp(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
             console.error('Error soft-deleting customer:', err.message);
             return res.status(500).json({ error: 'Failed to archive customer: ' + err.message });
         }
     }
 );
 
-// Restore archived customer (sets deleted_at = NULL and is_deleted = false)
+// Restore archived customer (sets deleted_at = NULL and is_deleted = false via rpc_restore_customer)
 router.patch(
     '/customers/:custno/restore',
     requireAuth,
     requireModuleRight('customer', 'restore-customer'),
     async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
         const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
         if (!custno) {
             return res.status(400).json({ error: 'Customer number is required.' });
         }
 
         try {
-            const { data: existing, error: fetchError } = await supabase
-                .from('customer')
-                .select('custno, custname, is_deleted, deleted_at')
-                .eq('custno', custno)
-                .maybeSingle();
-
-            if (fetchError) throw fetchError;
-            if (!existing) {
-                return res.status(404).json({ error: 'Customer not found.' });
-            }
-
-            const now = new Date().toISOString();
-            const { data: restored, error: restoreError } = await supabase
-                .from('customer')
-                .update({
-                    is_deleted: false,
-                    deleted_at: null,
-                    stamp: now
-                })
-                .eq('custno', custno)
-                .select('custno, custname, is_deleted, deleted_at')
-                .single();
-
-            if (restoreError) throw restoreError;
-
-            await logCustomerAudit({
-                actorUserId: req.session.userId,
-                action: 'RESTORE_CUSTOMER',
-                custno,
-                details: { custname: existing.custname, restored_at: now }
+            const { data: restored, error } = await supabase.rpc('rpc_restore_customer', {
+                p_actor_user_id: actorUserId,
+                p_custno: custno
             });
+
+            if (error) throw error;
 
             return res.status(200).json({
                 success: true,
@@ -645,6 +608,9 @@ router.patch(
                 customer: restored
             });
         } catch (err) {
+            const mapped = mapRpcErrorToHttp(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
             console.error('Error restoring customer:', err.message);
             return res.status(500).json({ error: 'Failed to restore customer: ' + err.message });
         }
@@ -652,29 +618,35 @@ router.patch(
 );
 
 router.patch('/customers/:custno/status', requireAuth, requireModuleRight('customer', 'edit-customer'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const { custno } = req.params;
     const { is_blocked } = req.body;
 
     try {
-        const { error } = await supabase
-            .from('customer')
-            .update({
-                is_blocked: !!is_blocked,
-                stamp: new Date().toISOString()
-            })
-            .eq('custno', custno);
+        const { error } = await supabase.rpc('rpc_set_customer_status', {
+            p_actor_user_id: actorUserId,
+            p_custno: String(custno).trim(),
+            p_is_blocked: !!is_blocked
+        });
 
         if (error) throw error;
 
         res.status(200).json({ success: true, message: 'Customer status updated.' });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating status:', err.message);
         res.status(500).json({ error: 'Failed to update status: ' + err.message });
     }
 });
 
 // ---------------------------------------------------------
-// PRODUCT MANAGEMENT & PRICE HISTORY ROUTES
+// PRODUCT MANAGEMENT & PRICE HISTORY ROUTES (Transaction-Scoped Audit RPCs)
 // ---------------------------------------------------------
 const ALLOWED_UNITS = ['ea', 'pc'];
 const POS_DECIMAL_REGEX = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
@@ -715,27 +687,6 @@ function normalizeIsoDate(raw) {
         return null;
     }
     return trimmed;
-}
-
-async function getActiveProductOrError(prodcode) {
-    const { data, error } = await supabase
-        .from('product')
-        .select('prodcode, is_deleted')
-        .eq('prodcode', prodcode)
-        .maybeSingle();
-
-    if (error) throw error;
-    if (!data) {
-        return { ok: false, status: 404, error: `Product "${prodcode}" not found.` };
-    }
-    if (data.is_deleted) {
-        return {
-            ok: false,
-            status: 409,
-            error: `Cannot modify price history for soft-deleted product "${prodcode}".`
-        };
-    }
-    return { ok: true, product: data };
 }
 
 // GET /api/admin/products & /api/admin/product
@@ -849,8 +800,13 @@ router.get(
     }
 );
 
-// POST /api/admin/product
+// POST /api/admin/product (Atomic product + initial pricehist insert in single transaction)
 router.post('/product', requireAuth, requireModuleRight('product', 'add-product'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const cleanCode = typeof req.body.prodcode === 'string' ? req.body.prodcode.trim() : '';
     const cleanDesc = typeof req.body.description === 'string' ? req.body.description.trim() : '';
     const validUnit = parseValidUnit(req.body.unit);
@@ -867,43 +823,25 @@ router.post('/product', requireAuth, requireModuleRight('product', 'add-product'
     }
 
     try {
-        const { data: existingActive, error: dupError } = await supabase
-            .from('product')
-            .select('prodcode')
-            .ilike('prodcode', cleanCode)
-            .eq('is_deleted', false)
-            .maybeSingle();
-
-        if (dupError) throw dupError;
-        if (existingActive) {
-            return res.status(409).json({
-                error: `Product code "${cleanCode}" already exists.`
-            });
-        }
-
-        const { error: productError } = await supabase.from('product').insert({
-            prodcode: cleanCode,
-            description: cleanDesc,
-            unit: validUnit,
-            is_deleted: false
+        const { error } = await supabase.rpc('rpc_create_product', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: cleanCode,
+            p_description: cleanDesc,
+            p_unit: validUnit,
+            p_unitprice: decimalPrice,
+            p_effdate: effectiveDate
         });
-        if (productError) {
-            if (productError.code === '23505') {
-                return res.status(409).json({ error: `Product code "${cleanCode}" already exists.` });
-            }
-            throw productError;
-        }
 
-        const { error: priceError } = await supabase.from('pricehist').insert({
-            prodcode: cleanCode,
-            unitprice: decimalPrice,
-            effdate: effectiveDate,
-            is_deleted: false
-        });
-        if (priceError) throw priceError;
+        if (error) throw error;
 
         return res.status(201).json({ success: true, message: 'Product created successfully.' });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({ error: `Product code "${cleanCode}" already exists.` });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error creating product:', err.message);
         return res.status(500).json({ error: 'Failed to create product: ' + err.message });
     }
@@ -911,6 +849,11 @@ router.post('/product', requireAuth, requireModuleRight('product', 'add-product'
 
 // PUT /api/admin/product/:prodcode
 router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edit-product'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const cleanCode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     const cleanDesc = typeof req.body.description === 'string' ? req.body.description.trim() : '';
     const validUnit = parseValidUnit(req.body.unit);
@@ -922,21 +865,24 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
         });
     }
 
-    try {
-        const check = await getActiveProductOrError(cleanCode);
-        if (!check.ok) return res.status(check.status).json({ error: check.error });
+    let decimalPrice = null;
+    let effectiveDate = null;
 
-        if (hasPriceInput && req.session.roleId !== 1 && req.session.roleId !== 2) {
-            const { data: priceRight } = await supabase
+    if (hasPriceInput) {
+        if (req.session.roleId !== 1 && req.session.roleId !== 2) {
+            const { data: priceRight, error: rightErr } = await supabase
                 .from('user_rights')
                 .select('action_key')
-                .eq('user_id', String(req.session.userId))
+                .eq('user_id', actorUserId)
                 .eq('module_name', 'product')
                 .in('action_key', ['add-price', 'edit-price'])
                 .eq('is_allowed', true)
                 .eq('is_deleted', false)
                 .limit(1);
 
+            if (rightErr) {
+                return res.status(500).json({ error: 'Unable to verify price permission.' });
+            }
             if (!priceRight || priceRight.length === 0) {
                 return res.status(403).json({
                     error: 'Forbidden: You do not have permission (add-price) to modify product prices.'
@@ -944,57 +890,50 @@ router.put('/product/:prodcode', requireAuth, requireModuleRight('product', 'edi
             }
         }
 
-        const { error: productError } = await supabase
-            .from('product')
-            .update({ description: cleanDesc, unit: validUnit })
-            .eq('prodcode', cleanCode)
-            .eq('is_deleted', false);
-
-        if (productError) {
-            if (productError.code === '23514') {
-                return res.status(400).json({ error: 'Invalid unit value for product.' });
-            }
-            throw productError;
+        decimalPrice = normalizePositiveDecimal(req.body.unitprice);
+        if (!decimalPrice) {
+            return res.status(400).json({ error: 'Unit price must be a positive decimal amount (> 0).' });
         }
-
-        if (hasPriceInput) {
-            const decimalPrice = normalizePositiveDecimal(req.body.unitprice);
-            if (!decimalPrice) {
-                return res.status(400).json({ error: 'Unit price must be a positive decimal amount (> 0).' });
-            }
-            const effectiveDate = req.body.effdate ? normalizeIsoDate(req.body.effdate) : TODAY_ISO();
-            if (!effectiveDate) {
-                return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
-            }
-
-            const { error: priceError } = await supabase
-                .from('pricehist')
-                .insert({
-                    prodcode: cleanCode,
-                    unitprice: decimalPrice,
-                    effdate: effectiveDate,
-                    is_deleted: false
-                });
-
-            if (priceError) {
-                if (priceError.code === '23505') {
-                    return res.status(409).json({
-                        error: `Conflict: A price entry for ${cleanCode} on ${effectiveDate} already exists.`
-                    });
-                }
-                throw priceError;
-            }
+        effectiveDate = req.body.effdate ? normalizeIsoDate(req.body.effdate) : TODAY_ISO();
+        if (!effectiveDate) {
+            return res.status(400).json({ error: 'Effective date must be a valid YYYY-MM-DD date.' });
         }
+    }
+
+    try {
+        const { error } = await supabase.rpc('rpc_update_product', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: cleanCode,
+            p_description: cleanDesc,
+            p_unit: validUnit,
+            p_unitprice: decimalPrice,
+            p_effdate: effectiveDate
+        });
+
+        if (error) throw error;
 
         return res.status(200).json({ success: true, message: 'Product updated successfully.' });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({
+                error: `Conflict: A price entry for ${cleanCode} on ${effectiveDate} already exists.`
+            });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating product:', err.message);
         return res.status(500).json({ error: 'Failed to update product: ' + err.message });
     }
 });
 
-// DELETE /api/admin/product/:prodcode
+// DELETE /api/admin/product/:prodcode (Soft-delete via rpc_soft_delete_product)
 router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', 'delete-product'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     if (!prodcode) {
         return res.status(400).json({ error: 'Product code is required.' });
@@ -1015,76 +954,46 @@ router.delete('/product/:prodcode', requireAuth, requireModuleRight('product', '
             });
         }
 
-        const { data: product, error } = await supabase
-            .from('product')
-            .update({ is_deleted: true })
-            .eq('prodcode', prodcode)
-            .eq('is_deleted', false)
-            .select('prodcode')
-            .maybeSingle();
+        const { error } = await supabase.rpc('rpc_soft_delete_product', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: prodcode
+        });
 
         if (error) throw error;
-        if (!product) return res.status(404).json({ error: 'Product not found.' });
 
         return res.status(200).json({ success: true, message: 'Product deleted successfully.' });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error deleting product:', err.message);
         return res.status(500).json({ error: 'Failed to delete product: ' + err.message });
     }
 });
 
-// PATCH /api/admin/product/:prodcode/restore
+// PATCH /api/admin/product/:prodcode/restore (Restore via rpc_restore_product)
 router.patch(
     '/product/:prodcode/restore',
     requireAuth,
     requireOneOfRights('product', ['restore-product', 'edit-product']),
     async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
         const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
         if (!prodcode) {
             return res.status(400).json({ error: 'Product code is required.' });
         }
 
         try {
-            const { data: target, error: targetError } = await supabase
-                .from('product')
-                .select('prodcode, is_deleted')
-                .eq('prodcode', prodcode)
-                .maybeSingle();
+            const { data: restored, error } = await supabase.rpc('rpc_restore_product', {
+                p_actor_user_id: actorUserId,
+                p_prodcode: prodcode
+            });
 
-            if (targetError) throw targetError;
-            if (!target) {
-                return res.status(404).json({ error: `Product "${prodcode}" not found.` });
-            }
-            if (!target.is_deleted) {
-                return res.status(400).json({ error: `Product "${prodcode}" is already active.` });
-            }
-
-            const { data: activeDup, error: dupError } = await supabase
-                .from('product')
-                .select('prodcode')
-                .ilike('prodcode', prodcode)
-                .eq('is_deleted', false)
-                .maybeSingle();
-
-            if (dupError) throw dupError;
-            if (activeDup) {
-                return res.status(409).json({
-                    error: `Cannot restore "${prodcode}" because an active product with that code already exists.`
-                });
-            }
-
-            const { data: restored, error: restoreError } = await supabase
-                .from('product')
-                .update({ is_deleted: false })
-                .eq('prodcode', prodcode)
-                .eq('is_deleted', true)
-                .select('prodcode, description, unit, is_deleted')
-                .maybeSingle();
-
-            if (restoreError) throw restoreError;
-            if (!restored) {
-                return res.status(404).json({ error: `Inactive product "${prodcode}" could not be restored.` });
-            }
+            if (error) throw error;
 
             return res.status(200).json({
                 success: true,
@@ -1092,6 +1001,9 @@ router.patch(
                 product: restored
             });
         } catch (err) {
+            const mapped = mapRpcErrorToHttp(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
             console.error('Error restoring product:', err.message);
             return res.status(500).json({ error: 'Failed to restore product: ' + err.message });
         }
@@ -1159,6 +1071,11 @@ router.get('/product/:prodcode/prices', requireAuth, requireAnyRight('product'),
 
 // POST /api/admin/product/:prodcode/prices
 router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('product', 'add-price'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     const unitprice = normalizePositiveDecimal(req.body.unitprice);
     const effdate = normalizeIsoDate(req.body.effdate);
@@ -1226,14 +1143,7 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
             .select('prodcode, unitprice, effdate, is_deleted')
             .single();
 
-        if (insertError) {
-            if (insertError.code === '23505') {
-                return res.status(409).json({
-                    error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
-                });
-            }
-            throw insertError;
-        }
+        if (error) throw error;
 
         return res.status(201).json({
             success: true,
@@ -1241,6 +1151,14 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
             price: created
         });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({
+                error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+            });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error creating price entry:', err.message);
         return res.status(500).json({ error: 'Failed to create price entry: ' + err.message });
     }
@@ -1248,6 +1166,11 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
 
 // PUT /api/admin/product/:prodcode/prices/:effdate
 router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'edit-price'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     const originalEffDate = normalizeIsoDate(req.params.effdate);
     const nextEffDate = req.body.effdate !== undefined ? normalizeIsoDate(req.body.effdate) : originalEffDate;
@@ -1261,48 +1184,15 @@ router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight
     }
 
     try {
-        const prodCheck = await getActiveProductOrError(prodcode);
-        if (!prodCheck.ok) {
-            return res.status(prodCheck.status).json({ error: prodCheck.error });
-        }
+        const { data: updated, error } = await supabase.rpc('rpc_update_price_entry', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: prodcode,
+            p_original_effdate: originalEffDate,
+            p_next_effdate: nextEffDate,
+            p_unitprice: unitprice
+        });
 
-        if (nextEffDate !== originalEffDate) {
-            const { data: conflict, error: conflictError } = await supabase
-                .from('pricehist')
-                .select('prodcode, effdate')
-                .eq('prodcode', prodcode)
-                .eq('effdate', nextEffDate)
-                .eq('is_deleted', false)
-                .maybeSingle();
-
-            if (conflictError) throw conflictError;
-            if (conflict) {
-                return res.status(409).json({
-                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
-                });
-            }
-        }
-
-        const { data: updated, error: updateError } = await supabase
-            .from('pricehist')
-            .update({ unitprice, effdate: nextEffDate })
-            .eq('prodcode', prodcode)
-            .eq('effdate', originalEffDate)
-            .eq('is_deleted', false)
-            .select('prodcode, unitprice, effdate, is_deleted')
-            .maybeSingle();
-
-        if (updateError) {
-            if (updateError.code === '23505') {
-                return res.status(409).json({
-                    error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
-                });
-            }
-            throw updateError;
-        }
-        if (!updated) {
-            return res.status(404).json({ error: 'Active price entry not found.' });
-        }
+        if (error) throw error;
 
         return res.status(200).json({
             success: true,
@@ -1310,6 +1200,14 @@ router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight
             price: updated
         });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({
+                error: `A price entry for "${prodcode}" on effective date ${nextEffDate} already exists.`
+            });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating price entry:', err.message);
         return res.status(500).json({ error: 'Failed to update price entry: ' + err.message });
     }
@@ -1317,6 +1215,11 @@ router.put('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight
 
 // DELETE /api/admin/product/:prodcode/prices/:effdate
 router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRight('product', 'delete-price'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const prodcode = typeof req.params.prodcode === 'string' ? req.params.prodcode.trim() : '';
     const effdate = normalizeIsoDate(req.params.effdate);
 
@@ -1325,30 +1228,22 @@ router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRi
     }
 
     try {
-        const prodCheck = await getActiveProductOrError(prodcode);
-        if (!prodCheck.ok) {
-            return res.status(prodCheck.status).json({ error: prodCheck.error });
-        }
+        const { error } = await supabase.rpc('rpc_soft_delete_price_entry', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: prodcode,
+            p_effdate: effdate
+        });
 
-        const { data: deletedRow, error: deleteError } = await supabase
-            .from('pricehist')
-            .update({ is_deleted: true })
-            .eq('prodcode', prodcode)
-            .eq('effdate', effdate)
-            .eq('is_deleted', false)
-            .select('prodcode, effdate, is_deleted')
-            .maybeSingle();
-
-        if (deleteError) throw deleteError;
-        if (!deletedRow) {
-            return res.status(404).json({ error: 'Active price entry not found.' });
-        }
+        if (error) throw error;
 
         return res.status(200).json({
             success: true,
             message: `Price entry for ${effdate} deleted.`
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error deleting price entry:', err.message);
         return res.status(500).json({ error: 'Failed to delete price entry: ' + err.message });
     }
