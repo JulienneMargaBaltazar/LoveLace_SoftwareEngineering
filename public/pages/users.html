@@ -704,15 +704,24 @@ async function loadPendingUsers() {
 }
 
 async function handlePendingAction(userId, action) {
-    const res = await fetch(`/api/admin/users/${userId}/${action}`, {
-        method: 'POST',
-        credentials: 'include'
-    });
+    const isApprove = action === 'approve';
+    const url = isApprove
+        ? `/api/admin/users/${userId}/approve`
+        : `/api/admin/users/${userId}/status`;
+    const options = {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        ...(isApprove ? {} : { body: JSON.stringify({ status: 'Rejected' }) })
+    };
+
+    const res = await fetch(url, options);
     if (res.ok) {
         await loadPendingUsers();
         location.reload();
     } else {
-        alert('Action failed: ' + res.status);
+        const errData = await res.json().catch(() => ({}));
+        alert('Action failed (' + res.status + '): ' + (errData.error || 'Unknown error'));
     }
 }
 
