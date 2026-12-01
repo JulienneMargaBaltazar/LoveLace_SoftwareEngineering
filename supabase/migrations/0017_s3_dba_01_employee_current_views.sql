@@ -1,4 +1,4 @@
-﻿-- S3-DBA-01 (Issue #116): Active views, composite index, and current assignment resolution
+/* S3-DBA-01 (Issue #116): Active views, composite index, and current assignment resolution */
 
 CREATE INDEX IF NOT EXISTS idx_jobhistory_empno_effdate_desc
   ON public.jobhistory (empno, effdate DESC);

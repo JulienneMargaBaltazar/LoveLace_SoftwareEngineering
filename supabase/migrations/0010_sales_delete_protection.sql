@@ -1,9 +1,9 @@
--- S4-DBA-05: Soft-delete / hard-delete protection for sales with line items or payments
--- Depends on: S4-DBA-01 (payment table) and S4-DBA-02.
--- payment table uses transno (FK -> sales.transno) and is_deleted BOOLEAN.
--- "active payment" = payment row with is_deleted = FALSE.
+/* S4-DBA-05: Soft-delete / hard-delete protection for sales with line items or payments */
+/* Depends on: S4-DBA-01 (payment table) and S4-DBA-02. */
+/* payment table uses transno (FK -> sales.transno) and is_deleted BOOLEAN. */
+/* "active payment" = payment row with is_deleted = FALSE. */
 
--- 1. Helper: can_delete_sale(transno) -> blocking details for UI modal
+/* 1. Helper: can_delete_sale(transno) -> blocking details for UI modal */
 CREATE OR REPLACE FUNCTION can_delete_sale(p_transno TEXT)
 RETURNS TABLE (
   can_delete      BOOLEAN,
@@ -44,11 +44,11 @@ BEGIN
 END;
 $$;
 
--- 2. Requirement 1: block SOFT delete when active payments exist.
---    Paid sale -> error with payment count.
---    Unpaid sale -> allowed; its line items are soft-deleted too.
---    Trigger name sorts BEFORE existing sales_bu_check (trg_check_children),
---    so this runs first. The shared trg_check_children is NOT modified.
+/* 2. Requirement 1: block SOFT delete when active payments exist. */
+/* Paid sale -> error with payment count. */
+/* Unpaid sale -> allowed; its line items are soft-deleted too. */
+/* Trigger name sorts BEFORE existing sales_bu_check (trg_check_children), */
+/* so this runs first. The shared trg_check_children is NOT modified. */
 CREATE OR REPLACE FUNCTION guard_sale_soft_delete()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -83,8 +83,8 @@ CREATE TRIGGER sales_bu_00_guard_payments
   WHEN (OLD.is_deleted = FALSE AND NEW.is_deleted = TRUE)
   EXECUTE FUNCTION guard_sale_soft_delete();
 
--- 3. Requirement 2: HARD delete protection
---    (a) clear error message via trigger, (b) ON DELETE RESTRICT FKs as backstop
+/* 3. Requirement 2: HARD delete protection */
+/* (a) clear error message via trigger, (b) ON DELETE RESTRICT FKs as backstop */
 CREATE OR REPLACE FUNCTION guard_sale_hard_delete()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -112,7 +112,7 @@ CREATE TRIGGER trg_guard_sale_hard_delete
   FOR EACH ROW
   EXECUTE FUNCTION guard_sale_hard_delete();
 
--- Replace salesdetail's ON DELETE CASCADE with RESTRICT
+/* Replace salesdetail's ON DELETE CASCADE with RESTRICT */
 DO $$
 DECLARE
   fk_name TEXT;
@@ -132,7 +132,7 @@ BEGIN
     FOREIGN KEY (transno) REFERENCES sales(transno) ON DELETE RESTRICT;
 END $$;
 
--- Same for payment -> sales
+/* Same for payment -> sales */
 DO $$
 DECLARE
   fk_name TEXT;

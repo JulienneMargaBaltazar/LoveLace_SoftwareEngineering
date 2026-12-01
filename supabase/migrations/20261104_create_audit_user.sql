@@ -1,4 +1,4 @@
--- 1. Create audit_log table
+/* 1. Create audit_log table */
 CREATE TABLE IF NOT EXISTS public.audit_log (
     id BIGSERIAL PRIMARY KEY,
     table_name TEXT NOT NULL,
@@ -10,13 +10,13 @@ CREATE TABLE IF NOT EXISTS public.audit_log (
     created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
 );
 
--- 2. Restrict DELETE/UPDATE access (Append-only security)
+/* 2. Restrict DELETE/UPDATE access (Append-only security) */
 REVOKE UPDATE, DELETE ON public.audit_log FROM authenticated, anon;
 
--- 3. Drop existing function if present
+/* 3. Drop existing function if present */
 DROP FUNCTION IF EXISTS public.audit_user() CASCADE;
 
--- 4. Create the audit_user function
+/* 4. Create the audit_user function */
 CREATE OR REPLACE FUNCTION public.audit_user()
 RETURNS TRIGGER AS $$
 DECLARE

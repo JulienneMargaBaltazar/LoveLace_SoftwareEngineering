@@ -1,4 +1,4 @@
-﻿-- S2-DBA-07: Bind audit_user() triggers to customer, product, and pricehist
+/* S2-DBA-07: Bind audit_user() triggers to customer, product, and pricehist */
 
 DROP TRIGGER IF EXISTS customer_audit_aiud ON public.customer;
 CREATE TRIGGER customer_audit_aiud
