@@ -560,3 +560,18 @@ body.admin-layout {
 #errorContainer:empty {
     display: none !important;
 }
+/* Keep sticky header below modal backdrop while above page content */
+.admin-layout .top-header {
+    z-index: 1000 !important;
+}
+
+/* Ensure modal & its backdrop cover the header and full viewport */
+.admin-layout [id*="Modal"],
+.admin-layout [id$="Modal"],
+.admin-layout [role="dialog"] {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 2000 !important;
+}

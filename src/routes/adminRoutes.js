@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import bcrypt from 'bcryptjs';
 import { supabase } from '../config/supabaseClient.js';
 import { requireAdmin, requireAuth, requireSuperadmin } from '../middleware/authMiddleware.js';
@@ -1181,16 +1181,37 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
 
         const { data: existing, error: dupError } = await supabase
             .from('pricehist')
-            .select('prodcode, effdate')
+            .select('prodcode, effdate, unitprice, is_deleted')
             .eq('prodcode', prodcode)
             .eq('effdate', effdate)
-            .eq('is_deleted', false)
             .maybeSingle();
 
         if (dupError) throw dupError;
-        if (existing) {
+
+        if (existing && existing.is_deleted === false) {
             return res.status(409).json({
                 error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+            });
+        }
+
+        if (existing && existing.is_deleted === true) {
+            const { data: restored, error: restoreError } = await supabase
+                .from('pricehist')
+                .update({
+                    unitprice,
+                    is_deleted: false
+                })
+                .eq('prodcode', prodcode)
+                .eq('effdate', effdate)
+                .select('prodcode, unitprice, effdate, is_deleted')
+                .single();
+
+            if (restoreError) throw restoreError;
+
+            return res.status(201).json({
+                success: true,
+                message: 'Price entry restored and updated successfully.',
+                price: restored
             });
         }
 
