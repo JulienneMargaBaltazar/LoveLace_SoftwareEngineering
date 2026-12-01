@@ -587,6 +587,53 @@
                 window.location.href = './landingpage.html';
             }
         });
+
+        async function loadPendingUsers() {
+    const section = document.getElementById('pendingSection');
+    const tbody = document.getElementById('pendingTableBody');
+    const badge = document.getElementById('pendingCountSummary');
+
+    section.classList.remove('hidden');
+
+    try {
+        const res = await fetch('/api/admin/pending-users', { credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to load pending users');
+        
+        const data = await res.json();
+        const pending = data.users || data || [];
+        badge.textContent = `${pending.length} Pending`;
+
+        if (pending.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-gray-400">No pending registrations.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = pending.map(user => `
+            <tr class="hover:bg-gray-50">
+                <td class="py-3 px-6 font-medium text-gray-900">${user.first_name || ''} ${user.last_name || ''}</td>
+                <td class="py-3 px-6 text-gray-600">${user.email}</td>
+                <td class="py-3 px-6 text-right space-x-2">
+                    <button onclick="handlePendingAction('${user.user_id}', 'approve')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-md">Approve</button>
+                    <button onclick="handlePendingAction('${user.user_id}', 'reject')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md">Reject</button>
+                </td>
+            </tr>
+        `).join('');
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-red-500">${err.message}</td></tr>`;
+    }
+}
+
+async function handlePendingAction(userId, action) {
+    const res = await fetch(`/api/admin/users/${userId}/${action}`, {
+        method: 'POST',
+        credentials: 'include'
+    });
+    if (res.ok) {
+        await loadPendingUsers();
+        // Also call your existing function that refreshes the main User Accounts table here
+    }
+}
+
     </script>
     <script src="/js/permissions.js"></script>
     <script src="/js/layout.js"></script>
