@@ -21,7 +21,7 @@ const authMiddleware = async (req, res, next) => {
       
       // If the token has been globally signed out or invalidated on the server backend
       if (error || !user) {
-        req.session = null; // Wipe local session trace
+        req.session.destroy(); // Wipe local session trace
         return res.status(401).json({ error: 'Session invalid or server-side token invalidated.' });
       }
     }

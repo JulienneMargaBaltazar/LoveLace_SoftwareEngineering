@@ -162,32 +162,39 @@ router.post('/login', async (req, res) => {
     req.session.firstName = user.first_name;
     req.session.lastName = user.last_name;
 
-    if (user.is_first_login) {
-      return res.status(200).json({
-        requiresPasswordReset: true,
-        message: 'First-time login detected. Please update your password.'
-      });
-    }
-
-    let redirectUrl = '/dashboard.html';
-    const roleId = Number(user.role_id);
-    if (roleId === 1) {
-      redirectUrl = '/dashboard.html';
-    } else if (roleId === 2) {
-      redirectUrl = '/dashboard.html';
-    }
-
-    return res.status(200).json({ 
-      message: 'Login successful!',
-      redirectUrl,
-      user: {
-        id: user.user_id,
-        email: user.email,
-        first_name: user.first_name,
-        last_name: user.last_name,
-        status: user.status,
-        roleId: user.role_id
+    req.session.save((err) => {
+      if (err) {
+        console.error('Session save error:', err);
+        return res.status(500).json({ error: 'Internal server error during login.' });
       }
+
+      if (user.is_first_login) {
+        return res.status(200).json({
+          requiresPasswordReset: true,
+          message: 'First-time login detected. Please update your password.'
+        });
+      }
+
+      let redirectUrl = '/dashboard.html';
+      const roleId = Number(user.role_id);
+      if (roleId === 1) {
+        redirectUrl = '/dashboard.html';
+      } else if (roleId === 2) {
+        redirectUrl = '/dashboard.html';
+      }
+
+      return res.status(200).json({ 
+        message: 'Login successful!',
+        redirectUrl,
+        user: {
+          id: user.user_id,
+          email: user.email,
+          first_name: user.first_name,
+          last_name: user.last_name,
+          status: user.status,
+          roleId: user.role_id
+        }
+      });
     });
 
   } catch (err) {
@@ -238,7 +245,7 @@ router.post('/set-password', async (req, res) => {
 });
 
 // ==========================================
-// 4. REQUEST PASSWORD RESET (VIA SUPABASE EMAIL)
+// 4. REQUEST PASSWORD RESET
 // ==========================================
 router.post('/forgotpassword', async (req, res) => {
   try {
@@ -248,12 +255,10 @@ router.post('/forgotpassword', async (req, res) => {
       return res.status(400).json({ error: 'Email is required.' });
     }
 
-    const cleanEmail = email.trim().toLowerCase();
-
     const { data: user, error } = await supabase
       .from('app_user')
-      .select('user_id, email')
-      .eq('email', cleanEmail)
+      .select('*')
+      .eq('email', email.trim().toLowerCase())
       .maybeSingle();
 
     if (error) {
@@ -262,27 +267,26 @@ router.post('/forgotpassword', async (req, res) => {
     }
 
     if (!user) {
-      return res.status(200).json({
-        message: 'If that email address is registered, a password reset link has been dispatched.'
+      return res.status(200).json({ 
+        message: 'If that email address is registered, a password reset link has been dispatched.' 
       });
     }
 
-    // Ensure the app_user email exists in Supabase Auth so resetPasswordForEmail sends an email
-    const { error: createAuthError } = await supabase.auth.admin.createUser({
-      email: cleanEmail,
-      email_confirm: true
-    });
-    if (createAuthError && !createAuthError.message.toLowerCase().includes('already')) {
-      console.warn('Supabase Auth sync warning:', createAuthError.message);
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const tokenExpires = new Date(Date.now() + 15 * 60 * 1000);
+
+    const { error: updateError } = await supabase
+      .from('app_user')
+      .update({
+        reset_token: resetToken,
+        reset_token_expires: tokenExpires.toISOString()
+      })
+      .eq('user_id', user.user_id);
+
+    if (updateError) {
+      console.error('Database update error during password reset request:', updateError);
+      return res.status(500).json({ error: 'Internal server error.' });
     }
-
-    // Build dynamic redirect URL (works on both localhost:3000 and devtunnels)
-    const origin = req.headers.origin || `${req.protocol}://${req.get('host')}`;
-    const redirectTo = `${origin}/passwordreset.html`;
-
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo
-    });
 
     const baseUrl = process.env.APP_URL || 'http://localhost:3000';
 const resetLink = `${baseUrl}/passwordreset.html?token=${resetToken}`;
@@ -304,8 +308,8 @@ try {
   console.error('❌ Failed to send reset email:', mailErr.message);
 }
 
-    return res.status(200).json({
-      message: 'If that email address is registered, a password reset link has been dispatched.'
+    return res.status(200).json({ 
+      message: 'If that email address is registered, a password reset link has been dispatched.' 
     });
 
   } catch (err) {
@@ -313,67 +317,48 @@ try {
     return res.status(500).json({ error: 'Internal server error.' });
   }
 });
-
 // ==========================================
-// 5. RESET PASSWORD WITH TOKEN (SUPABASE OR DB)
+// 5. RESET PASSWORD WITH TOKEN
 // ==========================================
 router.post('/passwordreset', async (req, res) => {
   try {
-    const { token, access_token, newPassword } = req.body;
-    const activeToken = access_token || token;
+    const { token, newPassword } = req.body;
 
-    if (!activeToken || !newPassword) {
+    // 1. Enforce payload parameter presence
+    if (!token || !newPassword) {
       return res.status(400).json({ error: 'Token and new password are required.' });
     }
 
+    // 2. Run password validation check rules
     const passwordError = validatePasswordStrength(newPassword);
     if (passwordError) {
       return res.status(400).json({ error: passwordError });
     }
 
-    let targetUserId = null;
-    let targetEmail = null;
+    // 3. Locate matching user by token signature
+    const { data: user, error } = await supabase
+      .from('app_user')
+      .select('*')
+      .eq('reset_token', token)
+      .maybeSingle();
 
-    // 1. Check if token is a Supabase Auth recovery JWT from email link
-    const { data: authData, error: authError } = await supabase.auth.getUser(activeToken);
-    if (!authError && authData?.user?.email) {
-      targetEmail = authData.user.email.trim().toLowerCase();
-
-      const { data: appUser } = await supabase
-        .from('app_user')
-        .select('user_id')
-        .eq('email', targetEmail)
-        .maybeSingle();
-
-      if (!appUser) {
-        return res.status(400).json({ error: 'No matching application user found.' });
-      }
-      targetUserId = appUser.user_id;
-
-      // Also sync password in Supabase Auth
-      await supabase.auth.admin.updateUserById(authData.user.id, { password: newPassword });
-    } else {
-      // 2. Fallback: Legacy DB reset_token check
-      const { data: user, error } = await supabase
-        .from('app_user')
-        .select('*')
-        .eq('reset_token', activeToken)
-        .maybeSingle();
-
-      if (error || !user) {
-        return res.status(400).json({ error: 'Invalid or expired password reset link.' });
-      }
-
-      if (new Date() > new Date(user.reset_token_expires)) {
-        return res.status(400).json({ error: 'Password reset token has expired. Please request a new one.' });
-      }
-      targetUserId = user.user_id;
+    if (error || !user) {
+      return res.status(400).json({ error: 'Invalid or already used password reset token.' });
     }
 
-    // 3. Hash and update password_hash in app_user so /login works immediately
+    // 4. Verify token age expiration validation rules
+    const now = new Date();
+    const expiresAt = new Date(user.reset_token_expires);
+
+    if (now > expiresAt) {
+      return res.status(400).json({ error: 'Password reset token has expired. Please request a new one.' });
+    }
+
+    // 5. Generate secure hash signature mutations
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
 
+    // 6. Save update mutations and invalidate token signatures instantly
     const { error: mutationError } = await supabase
       .from('app_user')
       .update({
@@ -382,15 +367,15 @@ router.post('/passwordreset', async (req, res) => {
         reset_token_expires: null,
         is_first_login: false
       })
-      .eq('user_id', targetUserId);
+      .eq('user_id', user.user_id);
 
     if (mutationError) {
       console.error('Failed to commit password mutation:', mutationError);
       return res.status(500).json({ error: 'Failed to update password.' });
     }
 
-    return res.status(200).json({
-      message: 'Password successfully updated! You can now log in with your new credentials.'
+    return res.status(200).json({ 
+      message: 'Password successfully updated! You can now log in with your new credentials.' 
     });
 
   } catch (err) {

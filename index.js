@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import cookieSession from 'cookie-session';
+import session from 'express-session';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import authRoutes from './src/routes/authRoutes.js';
@@ -20,15 +20,17 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// 2. Cookie-Based Session Middleware (Persists across Vercel serverless functions)
+// 2. Session Middleware (MUST be registered BEFORE protected routes)
 app.use(
-  cookieSession({
-    name: 'lovelace_session',
-    keys: [process.env.SESSION_SECRET || 'your-super-secret-key-change-in-production'],
-    maxAge: 1000 * 60 * 60 * 24, // 1 day
-    secure: process.env.NODE_ENV === 'production',
-    httpOnly: true,
-    sameSite: 'lax'
+  session({
+    secret: process.env.SESSION_SECRET || 'your-super-secret-key-change-in-production',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      secure: false, // false on HTTP localhost so the browser accepts the cookie
+      httpOnly: true,
+      maxAge: 1000 * 60 * 60 * 24 // 1 day
+    }
   })
 );
 
@@ -37,7 +39,7 @@ app.get(['/reports', '/reports.html', '/user-reports.html'], requireAnyRight('re
   res.sendFile(path.join(__dirname, 'public', 'pages', 'reports.html'));
 });
 
-// 4. Static Asset & Page Serving
+// 4. Static Asset & Page Serving (supports both /landingpage.html and /pages/landingpage.html)
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.static(path.join(__dirname, 'public', 'pages')));
 
@@ -106,7 +108,7 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
     });
 });
 
-// 7. Database Connection Test & Server Startup (Local only; Vercel imports `app`)
+// 7. Database Connection Test & Server Startup
 async function testConnection() {
   console.log('🔄 Pinging Supabase database instance...');
   const { data, error } = await supabase.from('app_user').select('*').limit(1);
@@ -114,14 +116,11 @@ async function testConnection() {
     console.error('❌ Connection failed:', error.message);
   } else {
     console.log('✅ Active connection ping successful!');
+    console.log('QueryResult:', data);
   }
 }
 
-if (process.env.NODE_ENV !== 'production') {
-  app.listen(PORT, async () => {
-    console.log(`🚀 Server is running on port ${PORT}`);
-    await testConnection();
-  });
-}
-
-export default app;
+app.listen(PORT, async () => {
+  console.log(`🚀 Server is running on port ${PORT}`);
+  await testConnection();
+});
