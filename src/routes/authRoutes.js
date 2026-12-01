@@ -182,8 +182,6 @@ router.post('/login', async (req, res) => {
 
       return res.status(200).json({ 
         message: 'Login successful!',
-        redirectUrl,
-        user: {
           id: user.user_id,
           email: user.email,
           first_name: user.first_name,
