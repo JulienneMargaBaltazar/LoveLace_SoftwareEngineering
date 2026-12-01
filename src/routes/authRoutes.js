@@ -162,10 +162,7 @@ router.post('/login', async (req, res) => {
     req.session.firstName = user.first_name;
     req.session.lastName = user.last_name;
 
-    req.session.save((err) => {
-      if (err) {
-        console.error('Session save error:', err);
-        return res.status(500).json({ error: 'Internal server error during login.' });
+    );
       }
 
       if (user.is_first_login) {
@@ -195,8 +192,7 @@ router.post('/login', async (req, res) => {
           roleId: user.role_id
         }
       });
-    });
-
+    
   } catch (err) {
     console.error('Login error:', err.message);
     return res.status(500).json({ error: 'Internal server error during login.' });
