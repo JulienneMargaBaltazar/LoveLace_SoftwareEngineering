@@ -1,4 +1,4 @@
--- S3-DBA-02 (Issue #117): Job history unique effective dates, salary/date bounds, and FK checks
+/* S3-DBA-02 (Issue #117): Job history unique effective dates, salary/date bounds, and FK checks */
 
 DO $$
 BEGIN

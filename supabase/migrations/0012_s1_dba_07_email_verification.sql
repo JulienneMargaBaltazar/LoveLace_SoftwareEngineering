@@ -1,4 +1,4 @@
--- S1-DBA-07: Email Verification Schema, Tokens, and Indexes
+/* S1-DBA-07: Email Verification Schema, Tokens, and Indexes */
 
 ALTER TABLE public.app_user
   ADD COLUMN IF NOT EXISTS is_verified BOOLEAN NOT NULL DEFAULT FALSE,

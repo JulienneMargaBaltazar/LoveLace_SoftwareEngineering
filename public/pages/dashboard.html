@@ -404,51 +404,77 @@
             }
         }
 
-        async function safeFetchList(url, keys) {
-            try {
-                const res = await fetch(url, { credentials: 'include' });
-                if (!res.ok) return [];
-                const json = await res.json();
-                if (Array.isArray(json)) return json;
+    async function safeFetchCollection(url, keys, fallbackPageSize = 100) {
+        try {
+            const sep = url.includes('?') ? '&' : '?';
+            const res = await fetch(`${url}${sep}page=1&pageSize=${fallbackPageSize}`, { credentials: 'include' });
+            if (!res.ok) return { items: [], totalCount: 0 };
+            const json = await res.json();
+
+            let items = [];
+            if (Array.isArray(json)) {
+                items = json;
+            } else {
                 for (const k of keys) {
-                    if (Array.isArray(json[k])) return json[k];
+                    if (Array.isArray(json[k])) {
+                        items = json[k];
+                        break;
+                    }
                 }
-                if (Array.isArray(json.data)) return json.data;
-                const firstArr = Object.values(json).find(v => Array.isArray(v));
-                return firstArr || [];
-            } catch {
-                return [];
+                if (!items.length && Array.isArray(json.data)) {
+                    items = json.data;
+                } else if (!items.length) {
+                    const firstArr = Object.values(json).find(v => Array.isArray(v));
+                    items = firstArr || [];
+                }
             }
+
+            const reportedTotal = json?.pagination?.totalCount ?? json?.totalCount;
+            const totalCount = Number.isFinite(Number(reportedTotal))
+                ? Number(reportedTotal)
+                : items.length;
+
+            return { items, totalCount };
+        } catch {
+            return { items: [], totalCount: 0 };
         }
+    }
 
-        async function loadLiveMetricsAndCharts() {
-            const [sales, customers, products] = await Promise.all([
-                safeFetchList('/api/admin/sales', ['sales']),
-                safeFetchList('/api/admin/customers', ['customers']),
-                safeFetchList('/api/admin/products', ['products']).then(r => r.length ? r : safeFetchList('/api/products', ['products']))
-            ]);
+    async function loadLiveMetricsAndCharts() {
+        const [salesRes, customersRes, productsRes] = await Promise.all([
+            safeFetchCollection('/api/admin/sales', ['sales'], 100),
+            safeFetchCollection('/api/admin/customers?status=active', ['customers'], 100),
+            safeFetchCollection('/api/admin/products?status=active', ['products'], 100).then(r =>
+                r.items.length || r.totalCount ? r : safeFetchCollection('/api/products?status=active', ['products'], 100)
+            )
+        ]);
 
-            cachedSalesData = sales;
+        const sales = salesRes.items;
+        const customers = customersRes.items;
 
-            const totalRevenue = sales.reduce((sum, s) => sum + (Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0), 0);
-            const activeCustomers = customers.filter(c => !(c.is_blocked || c.status === 'blocked')).length;
-            const pendingOrInactive = sales.filter(s => {
-                const st = String(s.status || '').toLowerCase();
-                return st === 'pending' || st === 'inactive' || st === 'cancelled';
-            }).length;
+        cachedSalesData = sales;
 
-            document.getElementById('kpiRevenue').innerText = '$' + totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            document.getElementById('kpiSalesCount').innerText = `${sales.length} sales`;
-            document.getElementById('kpiCustomers').innerText = customers.length.toLocaleString();
-            document.getElementById('kpiActiveCustomers').innerText = `${activeCustomers} active`;
-            document.getElementById('kpiProducts').innerText = products.length.toLocaleString();
-            document.getElementById('kpiPendingSales').innerText = pendingOrInactive.toLocaleString();
+        const totalRevenue = sales.reduce((sum, s) => sum + (Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0), 0);
+        const totalCustomers = customersRes.totalCount;
+        const totalProducts = productsRes.totalCount;
+        const activeCustomers = customers.filter(c => !(c.is_blocked || c.status === 'blocked')).length;
+        const pendingOrInactive = sales.filter(s => {
+            const st = String(s.status || '').toLowerCase();
+            return st === 'pending' || st === 'inactive' || st === 'cancelled';
+        }).length;
 
-            renderRevenueLineChart(sales, 'year');
-            renderStatusDonutChart(sales);
-            renderPaytermBarChart(customers);
-            renderRecentSales(sales);
-        }
+        document.getElementById('kpiRevenue').innerText = '$' + totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        document.getElementById('kpiSalesCount').innerText = `${sales.length} sales`;
+        document.getElementById('kpiCustomers').innerText = totalCustomers.toLocaleString();
+        document.getElementById('kpiActiveCustomers').innerText = `${activeCustomers} active`;
+        document.getElementById('kpiProducts').innerText = totalProducts.toLocaleString();
+        document.getElementById('kpiPendingSales').innerText = pendingOrInactive.toLocaleString();
+
+        renderRevenueLineChart(sales, 'year');
+        renderStatusDonutChart(sales);
+        renderPaytermBarChart(customers);
+        renderRecentSales(sales);
+    }
 
         function updateRevenueGranularity() {
             const mode = document.getElementById('revenueGranularity').value;
@@ -643,3 +669,4 @@ window.addEventListener('resize', () => { Object.values(Chart.instances || {}).f
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
+

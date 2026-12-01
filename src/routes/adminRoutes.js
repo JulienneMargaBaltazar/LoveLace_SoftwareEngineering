@@ -1091,12 +1091,57 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
     }
 
     try {
-        const { data: created, error } = await supabase.rpc('rpc_create_price_entry', {
-            p_actor_user_id: actorUserId,
-            p_prodcode: prodcode,
-            p_unitprice: unitprice,
-            p_effdate: effdate
-        });
+        const prodCheck = await getActiveProductOrError(prodcode);
+        if (!prodCheck.ok) {
+            return res.status(prodCheck.status).json({ error: prodCheck.error });
+        }
+
+        const { data: existing, error: dupError } = await supabase
+            .from('pricehist')
+            .select('prodcode, effdate, unitprice, is_deleted')
+            .eq('prodcode', prodcode)
+            .eq('effdate', effdate)
+            .maybeSingle();
+
+        if (dupError) throw dupError;
+
+        if (existing && existing.is_deleted === false) {
+            return res.status(409).json({
+                error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
+            });
+        }
+
+        if (existing && existing.is_deleted === true) {
+            const { data: restored, error: restoreError } = await supabase
+                .from('pricehist')
+                .update({
+                    unitprice,
+                    is_deleted: false
+                })
+                .eq('prodcode', prodcode)
+                .eq('effdate', effdate)
+                .select('prodcode, unitprice, effdate, is_deleted')
+                .single();
+
+            if (restoreError) throw restoreError;
+
+            return res.status(201).json({
+                success: true,
+                message: 'Price entry restored and updated successfully.',
+                price: restored
+            });
+        }
+
+        const { data: created, error: insertError } = await supabase
+            .from('pricehist')
+            .insert({
+                prodcode,
+                unitprice,
+                effdate,
+                is_deleted: false
+            })
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .single();
 
         if (error) throw error;
 

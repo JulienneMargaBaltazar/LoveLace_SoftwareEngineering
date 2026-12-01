@@ -1,5 +1,5 @@
-﻿-- S2-DBA-04 (Issue #85): Child-record delete checks for customer and product
--- 1. Helper functions for checking whether customer or product has active child records
+/* S2-DBA-04 (Issue #85): Child-record delete checks for customer and product */
+/* 1. Helper functions for checking whether customer or product has active child records */
 CREATE OR REPLACE FUNCTION public.can_delete_customer(p_custno varchar)
 RETURNS boolean
 LANGUAGE sql
@@ -31,8 +31,8 @@ AS $$
   );
 $$;
 
--- 2. Refine trg_check_children() to check active sales for customer, preserve existing
---    table checks, and raise a structured 409 Conflict exception when active children exist
+/* 2. Refine trg_check_children() to check active sales for customer, preserve existing */
+/* table checks, and raise a structured 409 Conflict exception when active children exist */
 CREATE OR REPLACE FUNCTION public.trg_check_children()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -119,7 +119,7 @@ BEGIN
 END;
 $function$;
 
--- 3. Enforce ON DELETE RESTRICT on foreign keys referencing customer and product
+/* 3. Enforce ON DELETE RESTRICT on foreign keys referencing customer and product */
 ALTER TABLE public.sales
   DROP CONSTRAINT IF EXISTS sales_custno_fkey,
   ADD CONSTRAINT sales_custno_fkey

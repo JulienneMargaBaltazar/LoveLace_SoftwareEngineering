@@ -193,7 +193,7 @@
 
                 <!-- Table Footer Pagination Bar -->
                 <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="paginationInfo">Showing 1–3 of 3</span>
+                    <span id="paginationInfo">Showing 1â€“3 of 3</span>
                     <div class="pagination-controls flex items-center gap-2">
                         <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
                         <span class="font-medium text-gray-700">Page 1 of 1</span>
@@ -299,6 +299,11 @@
 
         function renderSalesTable(sales) {
             const tbody = document.getElementById('salesTableBody');
+            const paginationInfo = document.getElementById('paginationInfo');
+            const count = Array.isArray(sales) ? sales.length : 0;
+            if (paginationInfo) {
+                paginationInfo.innerText = count === 0 ? 'Showing 0 of 0' : 'Showing 1–' + count + ' of ' + count;
+            }
 
             if (!Array.isArray(sales) || sales.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No sales transactions found.</td></tr>`;
@@ -483,3 +488,4 @@
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
+

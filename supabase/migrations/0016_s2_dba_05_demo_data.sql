@@ -1,12 +1,12 @@
-﻿-- S2-DBA-05 (Issue #86): Repeatable demo seed data for customer, product, and pricehist
+/* S2-DBA-05 (Issue #86): Repeatable demo seed data for customer, product, and pricehist */
 BEGIN;
 
 SELECT
   set_config('request.jwt.claim.email', 'lacusclyne@hope.com', true),
   set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000001","email":"lacusclyne@hope.com","role":"admin"}', true);
 
--- 1. Seed 15 demo customers across valid payterm values ('COD', '30D', '45D')
---    Includes 2 soft-deleted customers: D0014, D0015 (0 active sales)
+/* 1. Seed 15 demo customers across valid payterm values ('COD', '30D', '45D') */
+/* Includes 2 soft-deleted customers: D0014, D0015 (0 active sales) */
 INSERT INTO public.customer (custno, custname, address, payterm, is_blocked, is_deleted)
 VALUES
   ('D0001', 'Apex Builders', 'Mandaluyong City', '30D', FALSE, FALSE),
@@ -32,8 +32,8 @@ SET
   is_blocked = EXCLUDED.is_blocked,
   is_deleted = EXCLUDED.is_deleted;
 
--- 2. Seed 15 demo products across valid unit types ('pc', 'ea')
---    Includes 2 soft-deleted products: P0014, P0015; P0013 has no price
+/* 2. Seed 15 demo products across valid unit types ('pc', 'ea') */
+/* Includes 2 soft-deleted products: P0014, P0015; P0013 has no price */
 INSERT INTO public.product (prodcode, description, unit, is_deleted)
 VALUES
   ('P0001', 'Steel Bolt M12', 'pc', FALSE),
@@ -60,7 +60,7 @@ SET
 DELETE FROM public.pricehist
 WHERE prodcode = 'P0013';
 
--- 3. Seed multi-date price histories matching PK (prodcode, effdate); P0013 has no price
+/* 3. Seed multi-date price histories matching PK (prodcode, effdate); P0013 has no price */
 INSERT INTO public.pricehist (prodcode, unitprice, effdate, is_deleted)
 VALUES
   ('P0001', 12.00, (CURRENT_DATE - INTERVAL '60 days')::date, FALSE),

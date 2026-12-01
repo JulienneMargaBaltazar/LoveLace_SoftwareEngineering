@@ -112,6 +112,12 @@
                         </tbody>
                     </table>
                 </div>
+
+                <!-- Table Footer Row Counter -->
+                <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                    <span id="hrRowCountInfo">Showing 0 of 0</span>
+                    <span class="font-medium text-gray-700">Page 1 of 1</span>
+                </div>
             </section>
         </div>
     </main>
@@ -253,6 +259,13 @@ function filterTableData() {
     renderCurrentSegment();
 }
 
+function updateHRRowCount(count) {
+    const info = document.getElementById('hrRowCountInfo');
+    if (!info) return;
+    const total = Number(count) || 0;
+    info.innerText = total === 0 ? 'Showing 0 of 0' : 'Showing 1–' + total + ' of ' + total;
+}
+
 function renderCurrentSegment() {
     const query = document.getElementById('searchInput').value.toLowerCase();
     
@@ -318,6 +331,7 @@ function renderEmployeesTable(query) {
                 </td>
             </tr>`;
     }).join('');
+    updateHRRowCount(filtered.length);
 }
 
 function renderJobsTable(query) {
@@ -371,6 +385,7 @@ function renderJobsTable(query) {
                 </td>
             </tr>`;
     }).join('');
+    updateHRRowCount(filtered.length);
 }
 
 function renderDepartmentsTable(query) {
@@ -424,6 +439,7 @@ function renderDepartmentsTable(query) {
                 </td>
             </tr>`;
     }).join('');
+    updateHRRowCount(filtered.length);
 }
 
 async function showHistory(empno) {
