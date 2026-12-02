@@ -18,7 +18,7 @@
         .action-btn-pill:hover { background: #e2e8f0; }
         .action-btn-pill:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        /* Centered, content-sized dialog boxes */
+        /* Centered, content-sized, interactive dialog boxes */
         #userFormModal.hidden,
         #userRightsPopup.hidden {
             display: none !important;
@@ -37,21 +37,38 @@
             align-items: center !important;
             justify-content: center !important;
             background-color: rgba(15, 23, 42, 0.55) !important;
+            pointer-events: auto !important;
             box-sizing: border-box !important;
         }
         #userFormModal .form-dialog-card {
             position: relative !important;
             width: 100% !important;
             max-width: 28rem !important;
-            height: fit-content !important;
+            height: auto !important;
             min-height: 0 !important;
-            max-height: 86vh !important;
+            max-height: 85vh !important;
             margin: auto !important;
             background: #ffffff !important;
             border-radius: 0.75rem !important;
             border: 1px solid #e5e7eb !important;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3) !important;
             overflow-y: auto !important;
+            pointer-events: auto !important;
+        }
+        #userFormModal .form-dialog-card *,
+        #userRightsPopup .rights-popup-window * {
+            pointer-events: auto !important;
+        }
+        #userFormModal input:not(:disabled),
+        #userFormModal select:not(:disabled),
+        #userFormModal textarea:not(:disabled) {
+            background-color: #ffffff !important;
+            color: #111827 !important;
+            opacity: 1 !important;
+            cursor: text !important;
+        }
+        #userFormModal select:not(:disabled) {
+            cursor: pointer !important;
         }
         #userRightsPopup .rights-popup-window {
             position: relative !important;
@@ -59,7 +76,7 @@
             flex-direction: column !important;
             width: 100% !important;
             max-width: 46rem !important;
-            height: fit-content !important;
+            height: auto !important;
             min-height: 0 !important;
             max-height: 86vh !important;
             margin: auto !important;
@@ -68,6 +85,7 @@
             border: 1px solid #e5e7eb !important;
             box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3) !important;
             overflow: hidden !important;
+            pointer-events: auto !important;
         }
         #rightsPopupScrollBody {
             flex: 0 1 auto !important;
