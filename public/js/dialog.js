@@ -4,22 +4,44 @@
     const style = document.createElement("style");
     style.textContent = `
         .app-dialog-backdrop {
-            position: fixed; inset: 0; background: rgba(15, 23, 42, 0.48);
-            backdrop-filter: blur(2px); display: flex; align-items: center;
-            justify-content: center; z-index: 99999; opacity: 0;
-            transition: opacity 0.16s ease; font-family: 'Inter', system-ui, sans-serif;
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            margin: 0 !important;
+            padding: 16px !important;
+            background: rgba(15, 23, 42, 0.48);
+            backdrop-filter: blur(2px);
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            z-index: 99999 !important;
+            opacity: 0;
+            transition: opacity 0.16s ease;
+            font-family: 'Inter', system-ui, sans-serif;
+            box-sizing: border-box;
         }
         .app-dialog-backdrop.open { opacity: 1; }
         .app-dialog-box {
-            background: #ffffff; color: #1e293b; width: 92%; max-width: 420px;
-            border-radius: 14px; padding: 22px 24px;
+            background: #ffffff;
+            color: #1e293b;
+            width: fit-content;
+            min-width: 320px;
+            max-width: min(460px, 92vw);
+            max-height: 88vh;
+            overflow-y: auto;
+            margin: auto;
+            border-radius: 14px;
+            padding: 22px 24px;
             box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.18);
-            border: 1px solid #e2e8f0; transform: translateY(8px) scale(0.98);
+            border: 1px solid #e2e8f0;
+            transform: translateY(8px) scale(0.98);
             transition: transform 0.16s ease;
+            box-sizing: border-box;
         }
         .app-dialog-backdrop.open .app-dialog-box { transform: translateY(0) scale(1); }
         .app-dialog-title { font-size: 16px; font-weight: 700; color: #1e1b4b; margin: 0 0 8px; }
-        .app-dialog-msg { font-size: 14px; line-height: 1.5; color: #475569; margin: 0 0 16px; white-space: pre-line; }
+        .app-dialog-msg { font-size: 14px; line-height: 1.5; color: #475569; margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; }
         .app-dialog-input {
             width: 100%; box-sizing: border-box; padding: 9px 12px; font-size: 14px;
             border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 16px; outline: none;
@@ -31,7 +53,7 @@
         }
         #appDialogBackdrop .app-dialog-btn {
             display: inline-flex !important; align-items: center !important; justify-content: center !important;
-            width: 104px !important; min-width: 104px !important; height: 38px !important;
+            min-width: 96px !important; height: 38px !important;
             padding: 0 16px !important; margin: 0 !important; border-radius: 8px !important;
             font-family: inherit !important; font-size: 13px !important; font-weight: 600 !important;
             line-height: 1 !important; cursor: pointer !important; box-sizing: border-box !important;
