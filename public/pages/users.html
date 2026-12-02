@@ -14,7 +14,7 @@
         .sidebar-logout-btn:hover { background-color: #b91c1c; }
         .figma-table thead tr { background-color: #232752 !important; color: white !important; }
         .figma-table th { color: white !important; font-size: 0.75rem; letter-spacing: 0.03em; text-transform: uppercase; }
-        .action-btn-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: #334155; border-radius: 4px; cursor: pointer; transition: background-color 0.15s ease; }
+        .action-btn-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.25rem 0.6rem; font-size: 0.75rem; font-weight: 600; color: #334155; border-radius: 5px; cursor: pointer; transition: background-color 0.15s ease; }
         .action-btn-pill:hover { background: #e2e8f0; }
         .action-btn-pill:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -55,9 +55,9 @@
             display: flex !important;
             flex-direction: column !important;
             width: 100% !important;
-            max-width: 42rem !important;
+            max-width: 46rem !important;
             height: auto !important;
-            max-height: 85vh !important;
+            max-height: 86vh !important;
             margin: auto !important;
             background: #ffffff !important;
             border-radius: 0.75rem !important;
@@ -68,7 +68,7 @@
         #rightsPopupScrollBody {
             flex: 1 1 auto !important;
             min-height: 0 !important;
-            max-height: 56vh !important;
+            max-height: 54vh !important;
             overflow-y: auto !important;
             overscroll-behavior: contain;
         }
@@ -198,7 +198,7 @@
                     <h3 id="userFormModalTitle" class="text-base font-bold text-gray-900">Edit User</h3>
                     <p id="userFormModalSubtitle" class="text-xs text-gray-500 mt-0.5">Update user account details and role.</p>
                 </div>
-                <button type="button" onclick="closeUserFormModal()" class="text-gray-400 hover:text-gray-600 transition">
+                <button type="button" onclick="closeUserFormModal()" class="text-gray-400 hover:text-gray-600 transition p-1.5 rounded-md hover:bg-gray-100">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
             </div>
@@ -231,9 +231,9 @@
                     <p id="userRoleHelp" class="text-[11px] text-gray-400 mt-1"></p>
                 </div>
                 <div id="userFormError" class="text-xs text-red-600 font-medium"></div>
-                <div class="pt-2 border-t border-gray-100 flex items-center justify-end gap-3">
-                    <button type="button" onclick="closeUserFormModal()" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">Cancel</button>
-                    <button type="submit" id="saveUserFormBtn" class="px-6 py-2 bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-semibold rounded-md shadow-sm transition">Save Changes</button>
+                <div class="pt-3 border-t border-gray-100 flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeUserFormModal()" class="px-5 py-2.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">Cancel</button>
+                    <button type="submit" id="saveUserFormBtn" class="px-6 py-2.5 bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-semibold rounded-md shadow-sm transition">Save Changes</button>
                 </div>
             </form>
         </div>
@@ -242,34 +242,39 @@
     <!-- SCROLLABLE RIGHTS POPUP WINDOW -->
     <div id="userRightsPopup" onclick="if (event.target === this) closeRightsPopup()" class="hidden">
         <div role="dialog" aria-modal="true" aria-labelledby="rightsPopupTitle" class="rights-popup-window">
-            <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between shrink-0 bg-white">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between gap-4 shrink-0 bg-white">
                 <div>
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2.5">
                         <h3 id="rightsPopupTitle" class="text-base font-bold text-gray-900">
                             Rights &mdash; <span id="rightsPopupUserName">User</span>
                         </h3>
-                        <span id="rightsGrantedSummary" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-50 text-blue-700 border border-blue-200">0 / 0 active</span>
+                        <span id="rightsGrantedSummary" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-50 text-blue-700 border border-blue-200">0 / 0 active</span>
+                        <span id="rightsSyncStatus" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Saved to database</span>
                     </div>
-                    <p id="rightsPopupUserEmail" class="text-xs text-gray-500 mt-0.5"></p>
+                    <div class="flex flex-wrap items-center gap-2 mt-1">
+                        <p id="rightsPopupUserEmail" class="text-xs text-gray-500"></p>
+                        <span class="text-xs text-gray-300">&bull;</span>
+                        <span class="text-xs font-semibold text-gray-700">Changes are autosaved</span>
+                    </div>
                 </div>
-                <button type="button" onclick="closeRightsPopup()" class="text-gray-400 hover:text-gray-600 transition p-1" aria-label="Close popup">
+                <button type="button" onclick="closeRightsPopup()" class="text-gray-400 hover:text-gray-600 transition p-1.5 rounded-md hover:bg-gray-100" aria-label="Close popup">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
             </div>
 
-            <div class="px-6 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3 shrink-0">
-                <div class="relative flex-1 min-w-[170px]">
+            <div class="px-6 py-3.5 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3 shrink-0">
+                <div class="relative flex-1 min-w-[180px]">
                     <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
-                    <input type="text" id="rightsSearchInput" oninput="applyRightsFilters()" placeholder="Filter modules or rights..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                    <input type="text" id="rightsSearchInput" oninput="applyRightsFilters()" placeholder="Filter modules or rights..." class="w-full pl-8 pr-3 py-2 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </div>
-                <select id="rightsStateFilter" onchange="applyRightsFilters()" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                <select id="rightsStateFilter" onchange="applyRightsFilters()" class="px-3 py-2 bg-white border border-gray-300 rounded-md text-xs font-semibold text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
                     <option value="all">All Rights</option>
                     <option value="granted">Allowed Only</option>
                     <option value="revoked">Not Allowed Only</option>
                 </select>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" onclick="setVisibleRights(true)" class="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-md transition whitespace-nowrap">All Visible</button>
-                    <button type="button" onclick="setVisibleRights(false)" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-600 text-xs font-semibold rounded-md transition whitespace-nowrap">None Visible</button>
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <button type="button" onclick="setVisibleRights(true)" class="px-4 py-2 bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-md transition whitespace-nowrap">All Visible</button>
+                    <button type="button" onclick="setVisibleRights(false)" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition whitespace-nowrap">None Visible</button>
                 </div>
             </div>
 
@@ -277,9 +282,9 @@
                 <p class="text-xs text-gray-400">Loading user permissions...</p>
             </div>
 
-            <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
-                <span id="rightsSyncStatus" class="text-xs text-gray-500 font-medium">Changes save automatically to database</span>
-                <button type="button" onclick="closeRightsPopup()" class="px-4 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">Close</button>
+            <div class="px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
+                <span class="text-xs text-gray-600 font-medium">Changes are autosaved</span>
+                <button type="button" onclick="closeRightsPopup()" class="px-5 py-2.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-800 text-xs font-semibold rounded-md shadow-xs transition">Close</button>
             </div>
         </div>
     </div>
@@ -287,6 +292,7 @@
     <script>
         let usersData = [];
         let activeRightsUser = null;
+        let activeModulesCatalogue = null;
         let activeFormMode = 'edit';
         let editingUserId = null;
         let currentSessionUser = { id: null, roleId: null, role: null };
@@ -591,6 +597,30 @@
             }
         }
 
+        async function fetchAndHydrateRights(userId, preserveScroll = false) {
+            const body = document.getElementById('rightsPopupScrollBody');
+            const prevScroll = preserveScroll && body ? body.scrollTop : 0;
+
+            const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/rights`, { credentials: 'include' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to load user rights.');
+
+            const modules = (data.modules && Object.keys(data.modules).length > 0)
+                ? data.modules
+                : (activeModulesCatalogue || DEFAULT_MODULES_CATALOGUE);
+            activeModulesCatalogue = modules;
+
+            const rawRights = Array.isArray(data.rights) ? data.rights : [];
+            const grantedSet = new Set(
+                rawRights
+                    .filter(r => r && (r.is_allowed === true || r.granted === true))
+                    .map(r => `${r.module_name || r.module}:${r.action_key || r.action}`)
+            );
+
+            renderRightsModules(modules, grantedSet);
+            if (body) body.scrollTop = preserveScroll ? prevScroll : 0;
+        }
+
         async function openRightsModal(userId) {
             const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
             if (!user) { await AppDialog.alert('User record not found.', 'Error'); return; }
@@ -615,17 +645,8 @@
             document.body.style.overflow = 'hidden';
 
             try {
-                const res = await fetch(`/api/admin/users/${encodeURIComponent(resolvedId)}/rights`, { credentials: 'include' });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || 'Failed to load user rights.');
-
-                const modules = (data.modules && Object.keys(data.modules).length > 0) ? data.modules : DEFAULT_MODULES_CATALOGUE;
-                const rawRights = Array.isArray(data.rights) ? data.rights : [];
-                const grantedSet = new Set(
-                    rawRights.filter(r => r && (r.is_allowed === true || r.granted === true)).map(r => `${r.module_name || r.module}:${r.action_key || r.action}`)
-                );
-                renderRightsModules(modules, grantedSet);
-                setSyncStatus('Changes save automatically to database', 'neutral');
+                await fetchAndHydrateRights(resolvedId, false);
+                setSyncStatus('Saved to database', 'saved');
             } catch (err) {
                 console.error('Failed to fetch user rights:', err);
                 setSyncStatus(err.message || 'Failed to load rights', 'error');
@@ -637,10 +658,11 @@
             const el = document.getElementById('rightsSyncStatus');
             if (!el) return;
             el.textContent = message;
-            el.className = 'text-xs font-medium ' + (
-                tone === 'error' ? 'text-red-600' :
-                tone === 'saved' ? 'text-emerald-700' :
-                tone === 'saving' ? 'text-blue-700' : 'text-gray-500'
+            el.className = 'px-2.5 py-0.5 text-xs font-semibold rounded-full border ' + (
+                tone === 'error' ? 'bg-red-50 text-red-700 border-red-200' :
+                tone === 'saved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                tone === 'saving' ? 'bg-blue-50 text-blue-700 border-blue-200' :
+                'bg-gray-100 text-gray-700 border-gray-200'
             );
         }
 
@@ -652,11 +674,11 @@
                     const isChecked = grantedSet.has(`${moduleKey}:${actionKey}`) ? 'checked' : '';
                     const label = ACTION_DISPLAY_LABELS[actionKey] || actionKey.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
                     return `
-                        <label class="right-item flex items-center gap-2.5 text-xs text-gray-700 cursor-pointer select-none py-1 px-2 rounded hover:bg-gray-50"
+                        <label class="right-item flex items-center gap-2.5 text-xs text-gray-700 cursor-pointer select-none py-1.5 px-2 rounded hover:bg-gray-50"
                             data-module-title="${escapeHtml(meta.title.toLowerCase())}"
                             data-action-label="${escapeHtml(label.toLowerCase())}"
                             data-action-key="${escapeHtml(actionKey.toLowerCase())}">
-                            <input type="checkbox" onchange="onRightToggled()" class="right-checkbox w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                            <input type="checkbox" onchange="onRightToggled()" class="right-checkbox w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                 data-module="${escapeHtml(moduleKey)}" data-action="${escapeHtml(actionKey)}" ${isChecked} />
                             <span>${escapeHtml(label)}</span>
                         </label>
@@ -671,9 +693,9 @@
                                 <span>${escapeHtml(meta.title)}</span>
                                 <span class="module-count-badge text-[11px] font-medium text-gray-400"></span>
                             </div>
-                            <div class="flex items-center gap-3 text-[11px] font-semibold">
-                                <button type="button" onclick="toggleModuleRights('${escapeHtml(moduleKey)}', true)" class="text-blue-600 hover:underline">All</button>
-                                <button type="button" onclick="toggleModuleRights('${escapeHtml(moduleKey)}', false)" class="text-gray-500 hover:underline">None</button>
+                            <div class="flex items-center gap-2 text-xs font-semibold">
+                                <button type="button" onclick="toggleModuleRights('${escapeHtml(moduleKey)}', true)" class="px-3 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 transition">All</button>
+                                <button type="button" onclick="toggleModuleRights('${escapeHtml(moduleKey)}', false)" class="px-3 py-1 rounded bg-gray-100 text-gray-700 hover:bg-gray-200 transition">None</button>
                             </div>
                         </div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">${checkboxesHtml}</div>
@@ -750,6 +772,7 @@
 
         async function persistRightsToDatabase() {
             if (!activeRightsUser || !activeRightsUser.id) return;
+            const targetUserId = activeRightsUser.id;
 
             const rightsPayload = Array.from(
                 document.querySelectorAll('#rightsPopupScrollBody input.right-checkbox')
@@ -760,7 +783,7 @@
             }));
 
             try {
-                const res = await fetch(`/api/admin/users/${encodeURIComponent(activeRightsUser.id)}/rights`, {
+                const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUserId)}/rights`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
@@ -772,6 +795,7 @@
                     throw new Error(data.error || data.message || `Failed to save rights (${res.status}).`);
                 }
 
+                await fetchAndHydrateRights(targetUserId, true);
                 setSyncStatus('Saved to database', 'saved');
             } catch (err) {
                 console.error('Error auto-saving rights:', err);
