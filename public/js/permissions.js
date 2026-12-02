@@ -47,6 +47,27 @@ function handleRoleChangedRedirect(message, seconds = 4) {
     </div>
   `;
 
+if (!window.__roleChangeFetchWrapped) {
+  window.__roleChangeFetchWrapped = true;
+  const nativeFetch = window.fetch.bind(window);
+
+  window.fetch = async function (...args) {
+    const response = await nativeFetch(...args);
+
+    if (response.status === 401) {
+      try {
+        const cloned = response.clone();
+        const data = await cloned.json();
+        if (data && data.code === 'ROLE_CHANGED') {
+          handleRoleChangedRedirect(data.error, 4);
+        }
+      } catch (_) {}
+    }
+
+    return response;
+  };
+}
+
   overlay.querySelector('p').textContent = msg;
   document.body.appendChild(overlay);
 
