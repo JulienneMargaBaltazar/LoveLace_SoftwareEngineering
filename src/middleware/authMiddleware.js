@@ -47,6 +47,13 @@ const authMiddleware = async (req, res, next) => {
         return res.status(403).json({ error: 'Account has been blocked.' });
       }
 
+      console.log('[authMiddleware]', {
+  userId: req.session?.userId,
+  sessionRoleId: req.session?.roleId,
+  dbRoleId: dbUser?.role_id,
+  dbUserError: dbUserError?.message || null
+});
+
       const prevRoleId = Number(req.session.roleId);
       const nextRoleId = Number(dbUser.role_id);
 
