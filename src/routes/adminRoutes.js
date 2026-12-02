@@ -1507,6 +1507,344 @@ router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-emp
 });
 
 // ---------------------------------------------------------
+// JOB DEFINITION ROUTES (Columns: jobcode, jobdesc, is_deleted, [optional: grade/description])
+// ---------------------------------------------------------
+
+const JOB_LIMITS = {
+    jobcode: 4,
+    title: 20,       // Adjust to match your exact VARCHAR limit in Postgres (e.g. 20 or 50)
+};
+
+function normalizeJobCode(val) {
+    return String(val ?? '').trim().toUpperCase();
+}
+
+function normalizeJobText(val) {
+    return String(val ?? '').trim().replace(/\s+/g, ' ');
+}
+
+const requireJobRight = action => requireOneOfRights('human-resources', [action]);
+
+// 1. List & search job definitions (excludes archived by default so dropdowns only get active jobs)
+router.get('/jobs', requireAuth, async (req, res) => {
+    try {
+        const search = String(req.query.search || '').trim();
+        const includeArchived = String(req.query.include_archived || '').toLowerCase() === 'true';
+
+        let query = supabase
+            .from('job')
+            .select('*')
+            .order('jobcode');
+
+        if (!includeArchived) {
+            query = query.or('is_deleted.eq.false,is_deleted.is.null');
+        }
+
+        if (search) {
+            const escaped = search.replace(/[%_]/g, '\\$&');
+            query = query.or(`jobcode.ilike.%${escaped}%,jobdesc.ilike.%${escaped}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        const jobs = (data || []).map(j => {
+            const title = j.jobtitle ?? j.title ?? j.jobdesc ?? '';
+            const description = j.description ?? j.grade ?? j.jobdesc ?? '';
+            const archived = Boolean(j.is_deleted);
+            return {
+                ...j,
+                job_code: j.jobcode,
+                title,
+                jobdesc: j.jobdesc ?? title,
+                description,
+                grade: j.grade ?? description,
+                status: archived ? 'Archived' : 'Active',
+                is_deleted: archived
+            };
+        });
+
+        return res.json({ jobs });
+    } catch (err) {
+        console.error('Error fetching jobs:', err.message);
+        return res.status(500).json({ error: 'Failed to load job records.' });
+    }
+});
+
+// 2. Create job definition (400 on invalid input/length, 409 on duplicate code/title)
+router.post('/jobs', requireAuth, requireJobRight('add-job'), async (req, res) => {
+    const jobcode = normalizeJobCode(req.body.job_code ?? req.body.jobcode);
+    const title = normalizeJobText(req.body.title ?? req.body.jobtitle ?? req.body.jobdesc);
+    const description = normalizeJobText(req.body.description ?? req.body.grade ?? '');
+
+    // Server-side required & length validation
+    if (!jobcode || !title) {
+        return res.status(400).json({ error: 'Job code and job title are required.' });
+    }
+    if (jobcode.length > JOB_LIMITS.jobcode) {
+        return res.status(400).json({ error: `Job code must be ${JOB_LIMITS.jobcode} characters or fewer.` });
+    }
+    if (title.length > JOB_LIMITS.title) {
+        return res.status(400).json({ error: `Job title must be ${JOB_LIMITS.title} characters or fewer.` });
+    }
+    if (description.length > JOB_LIMITS.description) {
+        return res.status(400).json({ error: `Description/grade must be ${JOB_LIMITS.description} characters or fewer.` });
+    }
+
+    try {
+        const { data: existingRows, error: lookupError } = await supabase
+            .from('job')
+            .select('jobcode, jobdesc, is_deleted');
+
+        if (lookupError) throw lookupError;
+
+        const activeRows = (existingRows || []).filter(j => !Boolean(j.is_deleted));
+        const duplicate = activeRows.find(
+            j =>
+                normalizeJobCode(j.jobcode) === jobcode ||
+                normalizeJobText(j.jobdesc).toLowerCase() === title.toLowerCase()
+        );
+
+        if (duplicate) {
+            const codeMatches = normalizeJobCode(duplicate.jobcode) === jobcode;
+            return res.status(409).json({
+                error: codeMatches
+                    ? `Job code "${jobcode}" already exists.`
+                    : `Job title "${title}" already exists.`
+            });
+        }
+
+        // Reactivate if a previously archived row holds the primary key jobcode
+        const archivedMatch = (existingRows || []).find(
+            j => Boolean(j.is_deleted) && normalizeJobCode(j.jobcode) === jobcode
+        );
+
+        const payload = {
+            jobcode,
+            jobdesc: title,
+            ...(req.body.grade !== undefined ? { grade: description || null } : {}),
+            ...(req.body.description !== undefined && req.body.grade === undefined
+                ? { description: description || null }
+                : {}),
+            is_deleted: false
+        };
+
+        const writeQuery = archivedMatch
+            ? supabase.from('job').update(payload).eq('jobcode', archivedMatch.jobcode)
+            : supabase.from('job').insert(payload);
+
+        const { data, error } = await writeQuery.select('*').single();
+
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'Duplicate job code or title.' });
+            }
+            throw error;
+        }
+
+        return res.status(201).json({
+            job: {
+                ...data,
+                job_code: data.jobcode,
+                title: data.jobdesc,
+                status: 'Active'
+            },
+            message: 'Job created successfully.'
+        });
+    } catch (err) {
+        console.error('Error creating job:', err.message);
+        return res.status(500).json({ error: 'Failed to create job record.' });
+    }
+});
+
+// 3. Edit job definition (supports PUT and PATCH)
+const handleUpdateJob = async (req, res) => {
+    const targetCode = normalizeJobCode(req.params.jobcode);
+    const jobcode = normalizeJobCode(req.body.job_code ?? req.body.jobcode ?? targetCode);
+    const title = normalizeJobText(req.body.title ?? req.body.jobtitle ?? req.body.jobdesc);
+    const description = normalizeJobText(req.body.description ?? req.body.grade ?? '');
+
+    if (!targetCode || !jobcode || !title) {
+        return res.status(400).json({ error: 'Job code and job title are required.' });
+    }
+    if (jobcode.length > JOB_LIMITS.jobcode) {
+        return res.status(400).json({ error: `Job code must be ${JOB_LIMITS.jobcode} characters or fewer.` });
+    }
+    if (title.length > JOB_LIMITS.title) {
+        return res.status(400).json({ error: `Job title must be ${JOB_LIMITS.title} characters or fewer.` });
+    }
+    if (description.length > JOB_LIMITS.description) {
+        return res.status(400).json({ error: `Description/grade must be ${JOB_LIMITS.description} characters or fewer.` });
+    }
+
+    try {
+        const { data: allRows, error: fetchErr } = await supabase
+            .from('job')
+            .select('*');
+
+        if (fetchErr) throw fetchErr;
+
+        const activeRows = (allRows || []).filter(j => !Boolean(j.is_deleted));
+        const current = activeRows.find(j => normalizeJobCode(j.jobcode) === targetCode);
+
+        if (!current) {
+            return res.status(404).json({ error: 'Job not found.' });
+        }
+
+        const duplicate = activeRows.find(j => {
+            const rowCode = normalizeJobCode(j.jobcode);
+            if (rowCode === targetCode) return false;
+            return (
+                rowCode === jobcode ||
+                normalizeJobText(j.jobdesc).toLowerCase() === title.toLowerCase()
+            );
+        });
+
+        if (duplicate) {
+            const codeMatches = normalizeJobCode(duplicate.jobcode) === jobcode;
+            return res.status(409).json({
+                error: codeMatches
+                    ? `Job code "${jobcode}" already exists.`
+                    : `Job title "${title}" already exists.`
+            });
+        }
+
+        const updatePayload = {
+            jobcode,
+            jobdesc: title,
+            ...(req.body.grade !== undefined ? { grade: description || null } : {}),
+            ...(req.body.description !== undefined && req.body.grade === undefined
+                ? { description: description || null }
+                : {})
+        };
+
+        const { data, error } = await supabase
+            .from('job')
+            .update(updatePayload)
+            .eq('jobcode', current.jobcode)
+            .select('*')
+            .single();
+
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'Duplicate job code or title.' });
+            }
+            throw error;
+        }
+
+        return res.json({
+            job: {
+                ...data,
+                job_code: data.jobcode,
+                title: data.jobdesc,
+                status: data.is_deleted ? 'Archived' : 'Active'
+            },
+            message: 'Job updated successfully.'
+        });
+    } catch (err) {
+        console.error('Error updating job:', err.message);
+        return res.status(500).json({ error: 'Failed to update job record.' });
+    }
+};
+
+router.put('/jobs/:jobcode', requireAuth, requireJobRight('edit-job'), handleUpdateJob);
+router.patch('/jobs/:jobcode', requireAuth, requireJobRight('edit-job'), handleUpdateJob);
+
+// 4. Soft-delete (archive) job — blocked if active employees are assigned to it
+router.delete('/jobs/:jobcode', requireAuth, requireJobRight('delete-job'), async (req, res) => {
+    const targetCode = normalizeJobCode(req.params.jobcode);
+
+    try {
+        const { data: jobRow, error: fetchErr } = await supabase
+            .from('job')
+            .select('*')
+            .eq('jobcode', targetCode)
+            .maybeSingle();
+
+        if (fetchErr) throw fetchErr;
+        if (!jobRow || Boolean(jobRow.is_deleted)) {
+            return res.status(404).json({ error: 'Job not found.' });
+        }
+
+        // Requirement 2: Block if assigned to active employees
+        const { count: activeEmpCount, error: empErr } = await supabase
+            .from('employee')
+            .select('empno', { count: 'exact', head: true })
+            .eq('jobcode', jobRow.jobcode)
+            .or('is_deleted.eq.false,is_deleted.is.null')
+            .is('sepdate', null);
+
+        if (empErr) throw empErr;
+
+        if ((activeEmpCount || 0) > 0) {
+            return res.status(409).json({
+                error: `Cannot archive job "${jobRow.jobdesc || jobRow.jobcode}" because it is currently assigned to ${activeEmpCount} active employee${activeEmpCount === 1 ? '' : 's'}. Reassign them before archiving.`
+            });
+        }
+
+        const { data, error } = await supabase
+            .from('job')
+            .update({ is_deleted: true })
+            .eq('jobcode', jobRow.jobcode)
+            .select('*')
+            .single();
+
+        if (error) throw error;
+
+        return res.json({
+            job: data,
+            message: 'Job archived successfully.'
+        });
+    } catch (err) {
+        console.error('Error archiving job:', err.message);
+        return res.status(500).json({ error: 'Failed to archive job record.' });
+    }
+});
+
+// 5. Restore archived job so it reappears in employee assignment dropdowns
+router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'), async (req, res) => {
+    const targetCode = normalizeJobCode(req.params.jobcode);
+
+    try {
+        const { data: jobRow, error: fetchErr } = await supabase
+            .from('job')
+            .select('*')
+            .eq('jobcode', targetCode)
+            .maybeSingle();
+
+        if (fetchErr) throw fetchErr;
+        if (!jobRow) {
+            return res.status(404).json({ error: 'Job not found.' });
+        }
+        if (!Boolean(jobRow.is_deleted)) {
+            return res.status(400).json({ error: 'Job is already active.' });
+        }
+
+        const { data, error } = await supabase
+            .from('job')
+            .update({ is_deleted: false })
+            .eq('jobcode', jobRow.jobcode)
+            .select('*')
+            .single();
+
+        if (error) throw error;
+
+        return res.json({
+            job: {
+                ...data,
+                job_code: data.jobcode,
+                title: data.jobdesc,
+                status: 'Active'
+            },
+            message: 'Job restored successfully.'
+        });
+    } catch (err) {
+        console.error('Error restoring job:', err.message);
+        return res.status(500).json({ error: 'Failed to restore job record.' });
+    }
+});
+
+// ---------------------------------------------------------
 // SALES MANAGEMENT ROUTES
 // ---------------------------------------------------------
 
