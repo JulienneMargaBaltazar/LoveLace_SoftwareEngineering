@@ -1,6 +1,13 @@
-﻿import crypto from 'crypto';
+import crypto from 'crypto';
 import nodemailer from 'nodemailer';
-import { supabase } from '../config/supabaseClient.js';
+import { createClient } from '@supabase/supabase-js';
+
+// Server-only client (service role) - email_verification_tokens has RLS and no policies.
+const supabase = createClient(
+  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY,
+  { auth: { persistSession: false, autoRefreshToken: false } }
+);
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const COOLDOWN_SECONDS = 60;
@@ -29,12 +36,12 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function dispatchVerificationEmailAsync({
+export async function dispatchVerificationEmail({
   toEmail,
   firstName = '',
   rawToken,
   purpose = 'email_verification',
-  maxRetries = 3
+  maxRetries = 2
 }) {
   const baseUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
   const verifyUrl = `${baseUrl}/api/auth/verify-email?token=${encodeURIComponent(rawToken)}`;
@@ -68,26 +75,24 @@ export function dispatchVerificationEmailAsync({
     <p>If you did not request this, you can safely ignore this email.</p>
   `;
 
-  setImmediate(async () => {
-    for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
-      try {
-        await mailer.sendMail({
-          from: process.env.MAIL_FROM || process.env.MAIL_USER,
-          to: toEmail,
-          subject,
-          text,
-          html
-        });
-        return;
-      } catch (err) {
-        console.error(`[EmailVerification] Dispatch attempt ${attempt}/${maxRetries} failed for ${toEmail}:`, err.message);
-        if (attempt < maxRetries) {
-          await sleep(500 * Math.pow(2, attempt - 1));
-        }
-      }
+  for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
+    try {
+      await mailer.sendMail({
+        from: process.env.MAIL_FROM || process.env.MAIL_USER,
+        to: toEmail,
+        subject,
+        text,
+        html
+      });
+      console.log(`[EmailVerification] Sent to ${toEmail}`);
+      return true;
+    } catch (err) {
+      console.error(`[EmailVerification] attempt ${attempt}/${maxRetries} failed for ${toEmail}:`, err.message);
+      if (attempt < maxRetries) await sleep(500 * Math.pow(2, attempt - 1));
     }
-    console.error(`[EmailVerification] Exhausted retries for ${toEmail}`);
-  });
+  }
+  console.error(`[EmailVerification] Exhausted retries for ${toEmail}`);
+  return false;
 }
 
 export async function issueVerificationToken({
@@ -124,14 +129,14 @@ export async function issueVerificationToken({
     throw error;
   }
 
-  dispatchVerificationEmailAsync({
+  const emailSent = await dispatchVerificationEmail({
     toEmail: normalizedEmail,
     firstName,
     rawToken,
     purpose
   });
 
-  return { expiresAt };
+  return { expiresAt, emailSent };
 }
 
 export async function checkResendRateLimit(userId) {
