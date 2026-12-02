@@ -58,9 +58,14 @@
             color: #334155;
             border-radius: 4px;
             cursor: pointer;
+            transition: background-color 0.15s ease;
         }
         .action-btn-pill:hover {
             background: #e2e8f0;
+        }
+        .action-btn-pill:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
         }
     </style>
 </head>
@@ -114,47 +119,51 @@
 
         <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
 
-            <!-- MAIN USER DIRECTORY SECTION -->
             <!-- PENDING REGISTRATIONS SECTION (Superadmin Only) -->
-<div id="pendingSection" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6 hidden">
-    <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-        <div>
-            <h3 class="font-bold text-gray-900 text-base">Pending Registrations</h3>
-            <p class="text-xs text-gray-500">Review and approve new user account requests.</p>
-        </div>
-        <span id="pendingCountSummary" class="text-xs font-medium bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full border border-amber-200">
-            0 Pending
-        </span>
-    </div>
-    <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-            <thead>
-                <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                    <th class="py-3 px-6">Name</th>
-                    <th class="py-3 px-6">Email</th>
-                    <th class="py-3 px-6 text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody id="pendingTableBody" class="divide-y divide-gray-100 text-sm">
-                <tr>
-                    <td colspan="3" class="py-6 text-center text-gray-400">Loading pending accounts...</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+            <div id="pendingSection" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6 hidden">
+                <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+                    <div>
+                        <h3 class="font-bold text-gray-900 text-base">Pending Registrations</h3>
+                        <p class="text-xs text-gray-500">Review and approve new user account requests.</p>
+                    </div>
+                    <span id="pendingCountSummary" class="text-xs font-medium bg-amber-50 text-amber-700 px-2.5 py-1 rounded-full border border-amber-200">
+                        0 Pending
+                    </span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                                <th class="py-3 px-6">Name</th>
+                                <th class="py-3 px-6">Email</th>
+                                <th class="py-3 px-6 text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pendingTableBody" class="divide-y divide-gray-100 text-sm">
+                            <tr>
+                                <td colspan="3" class="py-6 text-center text-gray-400">Loading pending accounts...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- MAIN USER DIRECTORY SECTION -->
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
                 <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between w-full gap-4">
                     <div>
                         <h3 class="font-bold text-gray-900 text-base">User Accounts</h3>
                         <p class="text-xs text-gray-500">Manage system users, roles, and granular security privileges.</p>
                     </div>
                     <div class="flex items-center gap-3">
-                        <button class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                            <i class="fa-solid fa-filter"></i> Filter
-                        </button>
+                        <select id="statusFilterSelect" onchange="filterUsers()" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition focus:outline-none focus:ring-1 focus:ring-blue-500">
+                            <option value="all">All Status</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Blocked / Inactive</option>
+                            <option value="pending">Pending</option>
+                        </select>
                         <input type="text" id="searchInput" onkeyup="filterUsers()" placeholder="Search users..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
-                        <button onclick="openUserModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                        <button onclick="openAddUserModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
                             <i class="fa-solid fa-plus"></i> Add User
                         </button>
                         <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
@@ -185,17 +194,76 @@
 
                 <!-- Table Footer Pagination Bar -->
                 <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="paginationInfo">Showing 1–3 of 3</span>
+                    <span id="paginationInfo">Showing 0–0 of 0</span>
                     <div class="pagination-controls flex items-center gap-2">
-                        <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
                         <span class="font-medium text-gray-700">Page 1 of 1</span>
-                        <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
+                        <button type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
                     </div>
                 </div>
             </div>
 
         </div>
     </main>
+
+    <!-- ADD / EDIT USER MODAL -->
+    <div id="userFormModal" onclick="if (event.target === this) closeUserFormModal()" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle" class="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h3 id="userFormModalTitle" class="text-base font-bold text-gray-900">Edit User</h3>
+                    <p id="userFormModalSubtitle" class="text-xs text-gray-500 mt-0.5">Update user account details and role.</p>
+                </div>
+                <button type="button" onclick="closeUserFormModal()" class="text-gray-400 hover:text-gray-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="userForm" onsubmit="submitUserForm(event)" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="userFirstName" class="block text-xs font-semibold text-gray-700 mb-1">First Name</label>
+                        <input type="text" id="userFirstName" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Jane">
+                    </div>
+                    <div>
+                        <label for="userLastName" class="block text-xs font-semibold text-gray-700 mb-1">Last Name</label>
+                        <input type="text" id="userLastName" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Doe">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="userEmail" class="block text-xs font-semibold text-gray-700 mb-1">Email Address</label>
+                    <input type="email" id="userEmail" required class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="user@lovelace.com">
+                </div>
+
+                <div id="userPasswordGroup" class="hidden">
+                    <label for="userPassword" class="block text-xs font-semibold text-gray-700 mb-1">Temporary Password</label>
+                    <input type="password" id="userPassword" minlength="6" class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Minimum 6 characters">
+                </div>
+
+                <div id="userRoleGroup">
+                    <label for="userRoleSelect" class="block text-xs font-semibold text-gray-700 mb-1">Role</label>
+                    <select id="userRoleSelect" class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs bg-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <option value="3">User</option>
+                        <option value="2">Admin</option>
+                        <option value="1">Superadmin</option>
+                    </select>
+                    <p id="userRoleHelp" class="text-[11px] text-gray-400 mt-1"></p>
+                </div>
+
+                <div id="userFormError" class="text-xs text-red-600 font-medium"></div>
+
+                <div class="pt-2 border-t border-gray-100 flex items-center justify-end gap-3">
+                    <button type="button" onclick="closeUserFormModal()" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">
+                        Cancel
+                    </button>
+                    <button type="submit" id="saveUserFormBtn" class="px-6 py-2 bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-semibold rounded-md shadow-sm transition">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- USER RIGHTS POPUP MODAL -->
     <div id="userRightsModal" onclick="if (event.target === this) closeRightsModal()" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
@@ -243,10 +311,13 @@
     <script>
         let usersData = [];
         let activeRightsUser = null;
+        let activeFormMode = 'edit'; // 'add' | 'edit'
+        let editingUserId = null;
+        let currentSessionUser = { id: null, roleId: null, role: null };
 
         const DEFAULT_MODULES_CATALOGUE = {
             customer: ['add-customer', 'edit-customer', 'delete-customer', 'restore-customer'],
-            product: ['add-product', 'edit-product', 'delete-product', 'add-price', 'edit-price', 'delete-price'],
+            product: ['add-product', 'edit-product', 'delete-product', 'restore-product', 'add-price', 'edit-price', 'delete-price'],
             'human-resources': [
                 'add-job', 'edit-job', 'delete-job',
                 'add-department', 'edit-department', 'delete-department',
@@ -274,19 +345,17 @@
         };
 
         const ACTION_DISPLAY_LABELS = {
-            // Customer
             'add-customer': 'Add Customer',
             'edit-customer': 'Edit Customer',
             'delete-customer': 'Delete Customer',
             'restore-customer': 'Restore Customer',
-            // Product
             'add-product': 'Add Product',
             'edit-product': 'Edit Product',
             'delete-product': 'Delete Product',
+            'restore-product': 'Restore Product',
             'add-price': 'Add Price',
             'edit-price': 'Edit Price',
             'delete-price': 'Delete Price',
-            // Human Resources
             'add-job': 'Add Job',
             'edit-job': 'Edit Job',
             'delete-job': 'Delete Job',
@@ -300,7 +369,6 @@
             'add-job-history': 'Add Job History',
             'edit-job-history': 'Edit Job History',
             'delete-job-history': 'Delete Job History',
-            // Sales
             'add-sale': 'Add Sale',
             'edit-sale': 'Edit Sale',
             'delete-sale': 'Delete Sale',
@@ -308,7 +376,6 @@
             'add-sale-detail': 'Add Sale Detail',
             'edit-sale-detail': 'Edit Sale Detail',
             'delete-sale-detail': 'Delete Sale Detail',
-            // Reports
             'top-customers': 'Top Customers',
             'product-master-list': 'Product Master List',
             'top-products': 'Top Products',
@@ -320,19 +387,30 @@
 
         document.addEventListener('DOMContentLoaded', async () => {
             await checkSession();
-            await fetchUserDirectory();
-            
+            await Promise.all([
+                fetchUserDirectory(),
+                Number(currentSessionUser.roleId) === 1 ? loadPendingUsers() : Promise.resolve()
+            ]);
+
             document.getElementById('refreshBtn').addEventListener('click', async () => {
                 const icon = document.getElementById('refreshIcon');
                 icon.classList.add('fa-spin');
-                await fetchUserDirectory();
+                await Promise.all([
+                    fetchUserDirectory(),
+                    Number(currentSessionUser.roleId) === 1 ? loadPendingUsers() : Promise.resolve()
+                ]);
                 setTimeout(() => icon.classList.remove('fa-spin'), 400);
             });
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !document.getElementById('userRightsModal').classList.contains('hidden')) {
-                closeRightsModal();
+            if (e.key === 'Escape') {
+                if (!document.getElementById('userRightsModal').classList.contains('hidden')) {
+                    closeRightsModal();
+                }
+                if (!document.getElementById('userFormModal').classList.contains('hidden')) {
+                    closeUserFormModal();
+                }
             }
         });
 
@@ -344,11 +422,25 @@
                     return;
                 }
                 const data = await response.json();
-                const sessionData = data.userSessionData;
-                const firstName = sessionData?.firstName || sessionData?.first_name || '';
-                const lastName = sessionData?.lastName || sessionData?.last_name || '';
+                const sessionData = data.userSessionData || {};
+                const firstName = sessionData.firstName || sessionData.first_name || '';
+                const lastName = sessionData.lastName || sessionData.last_name || '';
                 const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : 'Admin User';
                 document.getElementById('userProfileInfo').innerText = fullName;
+
+                const resolvedRoleId = Number(
+                    sessionData.roleId ?? sessionData.role_id ?? window.CURRENT_USER?.roleId ?? 0
+                );
+                currentSessionUser = {
+                    id: String(sessionData.userId ?? sessionData.user_id ?? window.CURRENT_USER?.id ?? ''),
+                    roleId: resolvedRoleId,
+                    role: resolvedRoleId === 1 ? 'superadmin' : resolvedRoleId === 2 ? 'admin' : 'user'
+                };
+
+                const badgeEl = document.getElementById('roleBadge');
+                if (badgeEl && resolvedRoleId) {
+                    badgeEl.textContent = resolvedRoleId === 1 ? 'Superadmin' : resolvedRoleId === 2 ? 'Admin' : 'User';
+                }
             } catch (err) {
                 console.error('Session check failed:', err);
                 window.location.href = '/login.html';
@@ -364,21 +456,26 @@
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || 'Failed to load user accounts.');
 
-                usersData = data.users || data.data || [
-                    { user_id: 1, name: 'Lisa Park', email: 'admin@hope.com', role: 'Admin', status: 'Active' },
-                    { user_id: 2, name: 'David Kim', email: 'manager@hope.com', role: 'Admin', status: 'Active' },
-                    { user_id: 3, name: 'Alex Rivera', email: 'user@hope.com', role: 'User', status: 'Active' }
-                ];
+                usersData = Array.isArray(data.users) ? data.users : (Array.isArray(data.data) ? data.data : []);
                 filterUsers();
             } catch (err) {
                 console.error('Error loading users:', err);
-                usersData = [
-                    { user_id: 1, name: 'Lisa Park', email: 'admin@hope.com', role: 'Admin', status: 'Active' },
-                    { user_id: 2, name: 'David Kim', email: 'manager@hope.com', role: 'Admin', status: 'Active' },
-                    { user_id: 3, name: 'Alex Rivera', email: 'user@hope.com', role: 'User', status: 'Active' }
-                ];
+                errorContainer.innerText = err.message || 'Unable to load user directory.';
+                usersData = [];
                 filterUsers();
             }
+        }
+
+        function getUserDisplayName(user) {
+            return (user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'N/A');
+        }
+
+        function getUserRoleName(user) {
+            if (user.role) return user.role;
+            const rId = Number(user.role_id);
+            if (rId === 1) return 'Superadmin';
+            if (rId === 2) return 'Admin';
+            return 'User';
         }
 
         function renderUserTable(users) {
@@ -390,11 +487,28 @@
             }
 
             tbody.innerHTML = users.map(user => {
-                const name = user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'N/A';
+                const userId = String(user.user_id ?? user.id ?? '');
+                const name = getUserDisplayName(user);
                 const email = user.email || 'N/A';
-                const role = user.role || (user.role_id === 1 ? 'Superadmin' : user.role_id === 2 ? 'Admin' : 'User');
-                const isBlocked = !!(user.is_blocked || user.status === 'blocked' || user.status === 'Inactive');
-                const statusText = isBlocked ? 'Inactive' : 'Active';
+                const role = getUserRoleName(user);
+                const rawStatus = String(user.status || '').toLowerCase();
+                const isBlocked = Boolean(user.is_blocked) || rawStatus === 'blocked' || rawStatus === 'inactive';
+                const isPending = rawStatus === 'pending';
+                const isRejected = rawStatus === 'rejected';
+                const isSelf = currentSessionUser.id && userId === currentSessionUser.id;
+
+                let statusBadgeClass = 'bg-green-100 text-green-700';
+                let statusText = 'Active';
+                if (isBlocked) {
+                    statusBadgeClass = 'bg-red-100 text-red-700';
+                    statusText = 'Inactive';
+                } else if (isPending) {
+                    statusBadgeClass = 'bg-amber-100 text-amber-700';
+                    statusText = 'Pending';
+                } else if (isRejected) {
+                    statusBadgeClass = 'bg-gray-200 text-gray-700';
+                    statusText = 'Rejected';
+                }
 
                 return `
                     <tr class="hover:bg-gray-50/80 transition">
@@ -404,15 +518,31 @@
                             <span class="px-2.5 py-0.5 text-xs font-semibold rounded bg-blue-100 text-blue-700">${escapeHtml(role)}</span>
                         </td>
                         <td class="py-4 px-6 align-middle">
-                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isBlocked ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${statusBadgeClass}">
                                 <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${statusText}
                             </span>
                         </td>
                         <td class="py-4 px-6 text-right align-middle">
                             <div class="inline-flex items-center gap-2 justify-end">
-                                <button onclick="toggleBlockUser('${escapeHtml(email)}')" class="action-btn-pill">${isBlocked ? 'Unblock' : 'Block'}</button>
-                                <button onclick="openRightsModal('${escapeHtml(email)}')" class="action-btn-pill">Rights</button>
-                                <button onclick="openEditUserModal('${escapeHtml(email)}')" class="action-btn-pill">Edits</button>
+                                <button
+                                    type="button"
+                                    onclick="toggleBlockUser('${escapeHtml(userId)}')"
+                                    ${isSelf ? 'disabled title="You cannot block your own account"' : ''}
+                                    class="action-btn-pill">
+                                    ${isBlocked ? 'Unblock' : 'Block'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onclick="openRightsModal('${escapeHtml(userId)}')"
+                                    class="action-btn-pill">
+                                    Rights
+                                </button>
+                                <button
+                                    type="button"
+                                    onclick="openEditUserModal('${escapeHtml(userId)}')"
+                                    class="action-btn-pill">
+                                    Edit
+                                </button>
                             </div>
                         </td>
                     </tr>
@@ -421,28 +551,254 @@
         }
 
         function filterUsers() {
-            const query = document.getElementById('searchInput').value.toLowerCase();
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            const statusFilter = document.getElementById('statusFilterSelect').value;
+
             const filtered = usersData.filter(u => {
-                const name = String(u.name || `${u.first_name || ''} ${u.last_name || ''}`).toLowerCase();
+                const name = getUserDisplayName(u).toLowerCase();
                 const email = String(u.email || '').toLowerCase();
-                const role = String(u.role || '').toLowerCase();
-                return name.includes(query) || email.includes(query) || role.includes(query);
+                const role = getUserRoleName(u).toLowerCase();
+                const rawStatus = String(u.status || '').toLowerCase();
+                const isBlocked = Boolean(u.is_blocked) || rawStatus === 'blocked' || rawStatus === 'inactive';
+
+                const matchesQuery = !query || name.includes(query) || email.includes(query) || role.includes(query);
+                let matchesStatus = true;
+                if (statusFilter === 'active') {
+                    matchesStatus = !isBlocked && rawStatus !== 'pending' && rawStatus !== 'rejected';
+                } else if (statusFilter === 'inactive') {
+                    matchesStatus = isBlocked;
+                } else if (statusFilter === 'pending') {
+                    matchesStatus = rawStatus === 'pending';
+                }
+
+                return matchesQuery && matchesStatus;
             });
+
             renderUserTable(filtered);
             document.getElementById('paginationInfo').innerText = `Showing ${filtered.length === 0 ? 0 : 1}–${filtered.length} of ${filtered.length}`;
         }
 
-        async function openRightsModal(email) {
-            const user = usersData.find(u => String(u.email).toLowerCase() === String(email).toLowerCase());
+        // ---------------------------------------------------------
+        // BLOCK / UNBLOCK USER
+        // ---------------------------------------------------------
+        async function toggleBlockUser(userId) {
+            const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
             if (!user) {
-                await AppDialog.alert(`User record not found for ${email}`);
+                await AppDialog.alert('User record not found.', 'Error');
                 return;
             }
 
-            const userId = user.user_id || user.id;
-            const fullName = user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || email;
+            const rawStatus = String(user.status || '').toLowerCase();
+            const currentlyBlocked = Boolean(user.is_blocked) || rawStatus === 'blocked' || rawStatus === 'inactive';
+            const nextBlockedState = !currentlyBlocked;
+            const actionLabel = nextBlockedState ? 'Block' : 'Unblock';
+            const displayName = getUserDisplayName(user);
 
-            activeRightsUser = { id: userId, name: fullName, email: user.email };
+            const confirmed = await AppDialog.confirm(
+                `Are you sure you want to ${actionLabel.toLowerCase()} ${displayName} (${user.email})?`,
+                {
+                    title: `${actionLabel} User`,
+                    confirmText: actionLabel,
+                    danger: nextBlockedState
+                }
+            );
+            if (!confirmed) return;
+
+            try {
+                const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ is_blocked: nextBlockedState })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || `Failed to ${actionLabel.toLowerCase()} user.`);
+                }
+
+                await fetchUserDirectory();
+                await AppDialog.alert(
+                    data.message || `User ${displayName} has been ${nextBlockedState ? 'blocked' : 'unblocked'}.`,
+                    'Status Updated'
+                );
+            } catch (err) {
+                console.error('Toggle block error:', err);
+                await AppDialog.alert(err.message, 'Action Failed');
+            }
+        }
+
+        // ---------------------------------------------------------
+        // ADD / EDIT USER MODAL
+        // ---------------------------------------------------------
+        function openAddUserModal() {
+            activeFormMode = 'add';
+            editingUserId = null;
+
+            document.getElementById('userFormModalTitle').textContent = 'Add New User';
+            document.getElementById('userFormModalSubtitle').textContent = 'Create a new active user account.';
+            document.getElementById('saveUserFormBtn').textContent = 'Create User';
+            document.getElementById('userFormError').textContent = '';
+
+            document.getElementById('userFirstName').value = '';
+            document.getElementById('userLastName').value = '';
+            document.getElementById('userEmail').value = '';
+            document.getElementById('userPassword').value = '';
+            document.getElementById('userPassword').required = true;
+            document.getElementById('userPasswordGroup').classList.remove('hidden');
+
+            const roleSelect = document.getElementById('userRoleSelect');
+            roleSelect.value = '3';
+            roleSelect.disabled = Number(currentSessionUser.roleId) !== 1;
+            document.getElementById('userRoleHelp').textContent =
+                Number(currentSessionUser.roleId) === 1
+                    ? 'Select initial role for this user.'
+                    : 'Only Superadmins can assign Admin or Superadmin roles.';
+
+            const modal = document.getElementById('userFormModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function openEditUserModal(userId) {
+            const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
+            if (!user) {
+                AppDialog.alert('User record not found.', 'Error');
+                return;
+            }
+
+            activeFormMode = 'edit';
+            editingUserId = String(user.user_id ?? user.id);
+
+            let firstName = user.first_name || '';
+            let lastName = user.last_name || '';
+            if (!firstName && !lastName && user.name) {
+                const parts = String(user.name).trim().split(/\s+/);
+                firstName = parts[0] || '';
+                lastName = parts.slice(1).join(' ');
+            }
+
+            document.getElementById('userFormModalTitle').textContent = 'Edit User';
+            document.getElementById('userFormModalSubtitle').textContent = `Editing ${getUserDisplayName(user)}`;
+            document.getElementById('saveUserFormBtn').textContent = 'Save Changes';
+            document.getElementById('userFormError').textContent = '';
+
+            document.getElementById('userFirstName').value = firstName;
+            document.getElementById('userLastName').value = lastName;
+            document.getElementById('userEmail').value = user.email || '';
+            document.getElementById('userPassword').value = '';
+            document.getElementById('userPassword').required = false;
+            document.getElementById('userPasswordGroup').classList.add('hidden');
+
+            const roleSelect = document.getElementById('userRoleSelect');
+            roleSelect.value = String(user.role_id || 3);
+
+            const isSelf = currentSessionUser.id && editingUserId === currentSessionUser.id;
+            const isSuperadmin = Number(currentSessionUser.roleId) === 1;
+            roleSelect.disabled = !isSuperadmin || isSelf;
+            document.getElementById('userRoleHelp').textContent = isSelf
+                ? 'You cannot change your own role.'
+                : (!isSuperadmin ? 'Only Superadmins can modify user roles.' : '');
+
+            const modal = document.getElementById('userFormModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeUserFormModal() {
+            editingUserId = null;
+            const modal = document.getElementById('userFormModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        async function submitUserForm(event) {
+            event.preventDefault();
+            const errEl = document.getElementById('userFormError');
+            const submitBtn = document.getElementById('saveUserFormBtn');
+            errEl.textContent = '';
+
+            const firstName = document.getElementById('userFirstName').value.trim();
+            const lastName = document.getElementById('userLastName').value.trim();
+            const email = document.getElementById('userEmail').value.trim();
+            const password = document.getElementById('userPassword').value;
+            const roleId = Number(document.getElementById('userRoleSelect').value);
+
+            if (!firstName || !lastName || !email) {
+                errEl.textContent = 'First name, last name, and email are required.';
+                return;
+            }
+
+            submitBtn.disabled = true;
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = 'Saving...';
+
+            try {
+                if (activeFormMode === 'add') {
+                    if (!password || password.length < 6) {
+                        throw new Error('Password must be at least 6 characters.');
+                    }
+
+                    const res = await fetch('/api/admin/users', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({
+                            first_name: firstName,
+                            last_name: lastName,
+                            email,
+                            password,
+                            role_id: roleId
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || 'Failed to create user.');
+
+                    closeUserFormModal();
+                    await fetchUserDirectory();
+                    await AppDialog.alert(data.message || 'User created successfully.', 'User Added');
+                } else {
+                    const res = await fetch(`/api/admin/users/${encodeURIComponent(editingUserId)}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include',
+                        body: JSON.stringify({
+                            first_name: firstName,
+                            last_name: lastName,
+                            email,
+                            role_id: roleId
+                        })
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || 'Failed to update user.');
+
+                    closeUserFormModal();
+                    await fetchUserDirectory();
+                    await AppDialog.alert(data.message || 'User updated successfully.', 'User Updated');
+                }
+            } catch (err) {
+                console.error('Error submitting user form:', err);
+                errEl.textContent = err.message;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = originalText;
+            }
+        }
+
+        // ---------------------------------------------------------
+        // GRANULAR RIGHTS MODAL
+        // ---------------------------------------------------------
+        async function openRightsModal(userId) {
+            const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
+            if (!user) {
+                await AppDialog.alert('User record not found.', 'Error');
+                return;
+            }
+
+            const resolvedId = String(user.user_id ?? user.id);
+            const fullName = getUserDisplayName(user);
+
+            activeRightsUser = { id: resolvedId, name: fullName, email: user.email };
 
             document.getElementById('rightsModalUserName').textContent = fullName;
             document.getElementById('rightsModalUserEmail').textContent = user.email || '';
@@ -456,12 +812,7 @@
             modal.classList.add('flex');
 
             try {
-                if (!userId) {
-                    renderRightsModules(DEFAULT_MODULES_CATALOGUE, new Set());
-                    return;
-                }
-
-                const res = await fetch(`/api/admin/users/${encodeURIComponent(userId)}/rights`, {
+                const res = await fetch(`/api/admin/users/${encodeURIComponent(resolvedId)}/rights`, {
                     credentials: 'include'
                 });
                 const data = await res.json();
@@ -542,7 +893,7 @@
 
         async function saveUserRights() {
             if (!activeRightsUser || !activeRightsUser.id) {
-                document.getElementById('rightsModalError').textContent = 'Missing user ID. Ensure /api/admin/users returns user_id.';
+                document.getElementById('rightsModalError').textContent = 'Missing user ID.';
                 return;
             }
 
@@ -568,7 +919,7 @@
                     body: JSON.stringify({ rights: rightsPayload })
                 });
 
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || 'Failed to save user rights.');
 
                 const savedName = activeRightsUser.name;
@@ -590,20 +941,96 @@
             modal.classList.remove('flex');
         }
 
-        async function openUserModal() {
-            await AppDialog.alert('Add User modal trigger');
+        // ---------------------------------------------------------
+        // PENDING REGISTRATIONS (APPROVE / REJECT)
+        // ---------------------------------------------------------
+        async function loadPendingUsers() {
+            const section = document.getElementById('pendingSection');
+            const tbody = document.getElementById('pendingTableBody');
+            const badge = document.getElementById('pendingCountSummary');
+            if (!section || !tbody) return;
+
+            section.classList.remove('hidden');
+
+            try {
+                const res = await fetch('/api/admin/pending-users', { credentials: 'include' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || `Failed to load pending users (${res.status})`);
+
+                const pending = data.users || [];
+                if (badge) badge.textContent = `${pending.length} Pending`;
+
+                if (pending.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-gray-400">No pending registrations.</td></tr>`;
+                    return;
+                }
+
+                tbody.innerHTML = pending.map(user => {
+                    const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'N/A';
+                    const uid = String(user.user_id);
+                    return `
+                        <tr class="hover:bg-gray-50">
+                            <td class="py-3 px-6 font-medium text-gray-900">${escapeHtml(fullName)}</td>
+                            <td class="py-3 px-6 text-gray-600">${escapeHtml(user.email || '')}</td>
+                            <td class="py-3 px-6 text-right space-x-2">
+                                <button type="button" onclick="handlePendingAction('${escapeHtml(uid)}', 'approve')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-md transition">Approve</button>
+                                <button type="button" onclick="handlePendingAction('${escapeHtml(uid)}', 'reject')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md transition">Reject</button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (err) {
+                console.error('Error loading pending registrations:', err);
+                tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-red-500">${escapeHtml(err.message)}</td></tr>`;
+            }
         }
 
-        async function toggleBlockUser(email) {
-            await AppDialog.alert(`Toggle block status for ${email}`);
-        }
+        async function handlePendingAction(userId, action) {
+            const isApprove = action === 'approve';
+            const confirmed = await AppDialog.confirm(
+                `Are you sure you want to ${isApprove ? 'approve' : 'reject'} this user registration?`,
+                {
+                    title: isApprove ? 'Approve Registration' : 'Reject Registration',
+                    confirmText: isApprove ? 'Approve' : 'Reject',
+                    danger: !isApprove
+                }
+            );
+            if (!confirmed) return;
 
-        async function openEditUserModal(email) {
-            await AppDialog.alert(`Edit user profile for ${email}`);
+            const endpoint = isApprove
+                ? `/api/admin/users/${encodeURIComponent(userId)}/approve`
+                : `/api/admin/users/${encodeURIComponent(userId)}/reject`;
+
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include'
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    throw new Error(data.error || `Failed to ${action} registration (${res.status})`);
+                }
+
+                await Promise.all([loadPendingUsers(), fetchUserDirectory()]);
+                await AppDialog.alert(
+                    data.message || `Registration ${isApprove ? 'approved' : 'rejected'} successfully.`,
+                    isApprove ? 'User Approved' : 'User Rejected'
+                );
+            } catch (err) {
+                console.error(`Pending action (${action}) failed:`, err);
+                await AppDialog.alert(err.message, 'Action Failed');
+            }
         }
 
         function escapeHtml(str) {
-            return (str || '').toString().replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+            return (str || '').toString().replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag] || tag));
         }
 
         document.getElementById('logoutBtn').addEventListener('click', async (e) => {
@@ -615,124 +1042,9 @@
                 window.location.href = './landingpage.html';
             }
         });
-
-        async function loadPendingUsers() {
-    const section = document.getElementById('pendingSection');
-    const tbody = document.getElementById('pendingTableBody');
-    const badge = document.getElementById('pendingCountSummary');
-
-    section.classList.remove('hidden');
-
-    try {
-        const res = await fetch('/api/admin/pending-users', { credentials: 'include' });
-        if (!res.ok) throw new Error('Failed to load pending users');
-        
-        const data = await res.json();
-        const pending = data.users || data || [];
-        badge.textContent = `${pending.length} Pending`;
-
-        if (pending.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-gray-400">No pending registrations.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = pending.map(user => `
-            <tr class="hover:bg-gray-50">
-                <td class="py-3 px-6 font-medium text-gray-900">${user.first_name || ''} ${user.last_name || ''}</td>
-                <td class="py-3 px-6 text-gray-600">${user.email}</td>
-                <td class="py-3 px-6 text-right space-x-2">
-                    <button onclick="handlePendingAction('${user.user_id}', 'approve')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-md">Approve</button>
-                    <button onclick="handlePendingAction('${user.user_id}', 'reject')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md">Reject</button>
-                </td>
-            </tr>
-        `).join('');
-    } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-red-500">${err.message}</td></tr>`;
-    }
-}
-
-async function handlePendingAction(userId, action) {
-    const res = await fetch(`/api/admin/users/${userId}/${action}`, {
-        method: 'POST',
-        credentials: 'include'
-    });
-    if (res.ok) {
-        await loadPendingUsers();
-        // Also call your existing function that refreshes the main User Accounts table here
-    }
-}
-
     </script>
     <script src="/js/permissions.js"></script>
     <script src="/js/layout.js"></script>
     <script src="/js/dialog.js?v=2"></script>
-<script>
-async function loadPendingUsers() {
-    const section = document.getElementById('pendingSection');
-    const tbody = document.getElementById('pendingTableBody');
-    const badge = document.getElementById('pendingCountSummary');
-    if (!section || !tbody) return;
-
-    section.classList.remove('hidden');
-
-    try {
-        const res = await fetch('/api/admin/pending-users', { credentials: 'include' });
-        if (!res.ok) throw new Error('Failed to load pending users (' + res.status + ')');
-        
-        const data = await res.json();
-        const pending = data.users || data || [];
-        if (badge) badge.textContent = `${pending.length} Pending`;
-
-        if (pending.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-gray-400">No pending registrations.</td></tr>`;
-            return;
-        }
-
-        tbody.innerHTML = pending.map(user => `
-            <tr class="hover:bg-gray-50">
-                <td class="py-3 px-6 font-medium text-gray-900">${user.first_name || ''} ${user.last_name || ''}</td>
-                <td class="py-3 px-6 text-gray-600">${user.email}</td>
-                <td class="py-3 px-6 text-right space-x-2">
-                    <button onclick="handlePendingAction('${user.user_id}', 'approve')" class="px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold rounded-md">Approve</button>
-                    <button onclick="handlePendingAction('${user.user_id}', 'reject')" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-md">Reject</button>
-                </td>
-            </tr>
-        `).join('');
-    } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="3" class="py-6 text-center text-red-500">${err.message}</td></tr>`;
-    }
-}
-
-async function handlePendingAction(userId, action) {
-    const isApprove = action === 'approve';
-    const url = isApprove
-        ? `/api/admin/users/${userId}/approve`
-        : `/api/admin/users/${userId}/status`;
-    const options = {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        ...(isApprove ? {} : { body: JSON.stringify({ status: 'Rejected' }) })
-    };
-
-    const res = await fetch(url, options);
-    if (res.ok) {
-        await loadPendingUsers();
-        location.reload();
-    } else {
-        const errData = await res.json().catch(() => ({}));
-        alert('Action failed (' + res.status + '): ' + (errData.error || 'Unknown error'));
-    }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(() => {
-        const roleId = window.CURRENT_USER?.roleId ?? (typeof currentUserRoleId !== 'undefined' ? currentUserRoleId : 1);
-        if (Number(roleId) === 1) {
-            loadPendingUsers();
-        }
-    }, 600);
-});
-</script>
 </body>
 </html>
