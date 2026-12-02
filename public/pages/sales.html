@@ -141,7 +141,7 @@
                     <button class="tab-btn" onclick="switchTab('inactive', event)">Inactive</button>
                     <button class="tab-btn" onclick="switchTab('pending', event)">Pending</button>
                 </div>
-                <span class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
+<span id="headerRoleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
             </div>
         </header>
 
@@ -262,23 +262,50 @@
         });
 
         async function checkSession() {
-            try {
-                const response = await fetch('/api/dashboard', { credentials: 'include' });
-                if (!response.ok) {
+    try {
+        const response = await fetch('/api/dashboard', { credentials: 'include' });
+        if (!response.ok) {
+            const errBody = await response.json().catch(() => ({}));
+            if (response.status === 401 && errBody && errBody.code === 'ROLE_CHANGED') {
+                const msg = errBody.error || 'Your role has changed. Please log in again.';
+                if (typeof handleRoleChangedRedirect === 'function') {
+                    handleRoleChangedRedirect(msg, 4);
+                } else {
+                    try { sessionStorage.setItem('reloginNotice', msg); } catch (_) {}
+                    if (window.AppDialog && typeof window.AppDialog.alert === 'function') {
+                        await window.AppDialog.alert(msg, 'Session Stopped');
+                    }
                     window.location.href = '/login.html';
-                    return;
                 }
-                const data = await response.json();
-                const sessionData = data.userSessionData;
-                const firstName = sessionData?.firstName || sessionData?.first_name || '';
-                const lastName = sessionData?.lastName || sessionData?.last_name || '';
-                const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : 'Superadmin';
-                document.getElementById('userProfileInfo').innerText = fullName;
-            } catch (err) {
-                console.error('Session check failed:', err);
-                window.location.href = '/login.html';
+                return;
             }
+            window.location.href = '/login.html';
+            return;
         }
+        const data = await response.json();
+        const sessionData = data.userSessionData || {};
+        const firstName = sessionData.firstName || sessionData.first_name || '';
+        const lastName = sessionData.lastName || sessionData.last_name || '';
+        const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : (sessionData.email || 'User');
+        document.getElementById('userProfileInfo').innerText = fullName;
+
+        const rawRole = String(sessionData.roleId ?? sessionData.role_id ?? '').toLowerCase();
+        const roleLabel = (rawRole === '1' || rawRole === 'superadmin')
+            ? 'Superadmin'
+            : (rawRole === '2' || rawRole === 'admin')
+                ? 'Admin'
+                : 'User';
+
+        const headerBadge = document.getElementById('headerRoleBadge');
+        if (headerBadge) headerBadge.textContent = roleLabel;
+        document.querySelectorAll('.role').forEach((el) => {
+            el.textContent = roleLabel;
+        });
+    } catch (err) {
+        console.error('Session check failed:', err);
+        window.location.href = '/login.html';
+    }
+}
 
         async function fetchSalesRecords() {
             const errorContainer = document.getElementById('errorContainer');
