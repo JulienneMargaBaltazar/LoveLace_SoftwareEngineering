@@ -14,7 +14,7 @@
         .sidebar-logout-btn:hover { background-color: #b91c1c; }
         .figma-table thead tr { background-color: #232752 !important; color: white !important; }
         .figma-table th { color: white !important; font-size: 0.75rem; letter-spacing: 0.03em; text-transform: uppercase; }
-        .action-btn-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.25rem 0.6rem; font-size: 0.75rem; font-weight: 600; color: #334155; border-radius: 5px; cursor: pointer; transition: background-color 0.15s ease; }
+        .action-btn-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.25rem 0.65rem; font-size: 0.75rem; font-weight: 600; color: #334155; border-radius: 5px; cursor: pointer; transition: background-color 0.15s ease; }
         .action-btn-pill:hover { background: #e2e8f0; }
         .action-btn-pill:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -40,10 +40,12 @@
             box-sizing: border-box !important;
         }
         #userFormModal .form-dialog-card {
+            position: relative !important;
             width: 100% !important;
             max-width: 28rem !important;
-            height: auto !important;
-            max-height: 88vh !important;
+            height: fit-content !important;
+            min-height: 0 !important;
+            max-height: 86vh !important;
             margin: auto !important;
             background: #ffffff !important;
             border-radius: 0.75rem !important;
@@ -52,11 +54,13 @@
             overflow-y: auto !important;
         }
         #userRightsPopup .rights-popup-window {
+            position: relative !important;
             display: flex !important;
             flex-direction: column !important;
             width: 100% !important;
             max-width: 46rem !important;
-            height: auto !important;
+            height: fit-content !important;
+            min-height: 0 !important;
             max-height: 86vh !important;
             margin: auto !important;
             background: #ffffff !important;
@@ -66,7 +70,7 @@
             overflow: hidden !important;
         }
         #rightsPopupScrollBody {
-            flex: 1 1 auto !important;
+            flex: 0 1 auto !important;
             min-height: 0 !important;
             max-height: 54vh !important;
             overflow-y: auto !important;
@@ -153,10 +157,10 @@
                             <option value="pending">Pending</option>
                         </select>
                         <input type="text" id="searchInput" onkeyup="filterUsers()" placeholder="Search users..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
-                        <button onclick="openAddUserModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                        <button onclick="openAddUserModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
                             <i class="fa-solid fa-plus"></i> Add User
                         </button>
-                        <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
+                        <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
                             <i id="refreshIcon" class="fa-solid fa-rotate"></i>
                         </button>
                     </div>
@@ -181,9 +185,9 @@
                 <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
                     <span id="paginationInfo">Showing 0–0 of 0</span>
                     <div class="pagination-controls flex items-center gap-2">
-                        <button type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" class="page-btn px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
                         <span class="font-medium text-gray-700">Page 1 of 1</span>
-                        <button type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
+                        <button type="button" class="page-btn px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
                     </div>
                 </div>
             </div>
@@ -193,7 +197,7 @@
     <!-- ADD / EDIT USER MODAL -->
     <div id="userFormModal" onclick="if (event.target === this) closeUserFormModal()" class="hidden">
         <div role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle" class="form-dialog-card">
-            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-3">
                 <div>
                     <h3 id="userFormModalTitle" class="text-base font-bold text-gray-900">Edit User</h3>
                     <p id="userFormModalSubtitle" class="text-xs text-gray-500 mt-0.5">Update user account details and role.</p>
@@ -573,7 +577,7 @@
                         body: JSON.stringify({ first_name: firstName, last_name: lastName, email, password, role_id: roleId })
                     });
                     const data = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(data.error || 'Failed to create user.');
+                    if (!res.ok) throw new Error(data.error || data.message || `Failed to create user (${res.status}).`);
                     closeUserFormModal();
                     await fetchUserDirectory();
                     await AppDialog.alert(data.message || 'User created successfully.', 'User Added');
@@ -583,7 +587,7 @@
                         body: JSON.stringify({ first_name: firstName, last_name: lastName, email, role_id: roleId })
                     });
                     const data = await res.json().catch(() => ({}));
-                    if (!res.ok) throw new Error(data.error || 'Failed to update user.');
+                    if (!res.ok) throw new Error(data.error || data.message || `Failed to update user (${res.status}).`);
                     closeUserFormModal();
                     await fetchUserDirectory();
                     await AppDialog.alert(data.message || 'User updated successfully.', 'User Updated');
