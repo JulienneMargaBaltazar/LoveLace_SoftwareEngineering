@@ -588,10 +588,14 @@ body.admin-layout {
     height: auto !important;
     pointer-events: auto !important;
 }
-/* Clean modal backdrop across pages */
+/* Clean modal backdrop above sticky header across all pages */
+[id$="Modal"].fixed,
 [id$="Modal"].fixed.inset-0,
 .modal-backdrop,
 .modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
   background-color: rgba(15, 23, 42, 0.35) !important;
   backdrop-filter: blur(2px);
 }
