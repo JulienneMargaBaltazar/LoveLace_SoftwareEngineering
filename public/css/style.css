@@ -564,14 +564,27 @@ body.admin-layout {
 .admin-layout .top-header {
     z-index: 1000 !important;
 }
+/* Keep sticky header below modal backdrop while above page content */
+.admin-layout .top-header {
+    z-index: 1000 !important;
+}
 
-/* Ensure modal & its backdrop cover the header and full viewport */
-.admin-layout [id*="Modal"],
-.admin-layout [id$="Modal"],
-.admin-layout [role="dialog"] {
+/* Outer modal backdrops cover full viewport; inner dialog cards stay content-sized */
+.admin-layout .modal-backdrop,
+.admin-layout [id$="Modal"].is-open,
+.admin-layout [id$="Popup"].is-open {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
     height: 100vh !important;
     z-index: 2000 !important;
+    pointer-events: auto !important;
+}
+
+.admin-layout [role="dialog"] {
+    position: relative !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    pointer-events: auto !important;
 }
