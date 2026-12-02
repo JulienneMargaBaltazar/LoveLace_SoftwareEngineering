@@ -79,23 +79,28 @@ router.post('/signup', async (req, res) => {
     }
 
     const newUser = insertData[0];
+    let verificationEmailSent = false;
     if (newUser) {
       delete newUser.password_hash;
       try {
-        await issueVerificationToken({
+        const issued = await issueVerificationToken({
           userId: newUser.user_id,
           email: newUser.email,
           firstName: newUser.first_name,
           purpose: 'email_verification',
           invalidateExisting: false
         });
+        verificationEmailSent = Boolean(issued?.emailSent);
       } catch (verifyErr) {
-        console.error('Failed to dispatch verification email on signup:', verifyErr.message);
+        console.error('Failed to issue verification token on signup:', verifyErr.message);
       }
     }
 
     return res.status(201).json({
-      message: 'Registration successful! Your account is currently pending administrative approval.',
+      message: verificationEmailSent
+        ? `Registration successful! A verification email was sent to ${email}. Please check your inbox (and spam folder). Your account is also pending administrative approval.`
+        : 'Registration successful, but we could not send the verification email. Please request a new one from the login page. Your account is pending administrative approval.',
+      verification_email_sent: verificationEmailSent,
       user: newUser
     });
 
@@ -480,6 +485,13 @@ const handleVerifyEmail = async (req, res) => {
         : '';
 
     const result = await consumeAndVerifyToken(rawToken);
+    if (req.method === 'GET' && req.accepts(['html', 'json']) === 'html') {
+      return res.redirect(
+        result.status === 200
+          ? '/login.html?verified=1'
+          : `/login.html?verify_error=${encodeURIComponent(result.error)}`
+      );
+    }
     if (result.status !== 200) {
       return res.status(result.status).json({
         error: result.error,
