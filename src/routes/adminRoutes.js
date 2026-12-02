@@ -1517,45 +1517,7 @@ function normalizeDeptName(val) {
     return String(val ?? '').trim().replace(/\s+/g, ' ');
 }
 
-function getAuthSessionUser(req) {
-    return req.session?.user || req.session?.userSessionData || req.user || {};
-}
-
-function requireDepartmentRight(actionKey) {
-    return async (req, res, next) => {
-        try {
-            const sessionUser = getAuthSessionUser(req);
-            const userId = sessionUser.user_id ?? sessionUser.userId ?? sessionUser.id;
-            const roleId = Number(sessionUser.role_id ?? sessionUser.roleId);
-            const roleName = String(sessionUser.role || '').toLowerCase();
-
-            if (!userId) {
-                return res.status(401).json({ error: 'Authentication required.' });
-            }
-            if (roleId === 1 || roleName === 'superadmin') {
-                return next();
-            }
-
-            const { data, error } = await supabase
-                .from('user_rights')
-                .select('is_allowed')
-                .eq('user_id', userId)
-                .eq('action_key', actionKey)
-                .maybeSingle();
-
-            if (error) throw error;
-            if (!data || data.is_allowed === false) {
-                return res.status(403).json({
-                    error: `Forbidden: missing Human Resources '${actionKey}' right.`
-                });
-            }
-            return next();
-        } catch (err) {
-            console.error('Department permission check failed:', err.message);
-            return res.status(500).json({ error: 'Failed to verify department permissions.' });
-        }
-    };
-}
+const requireDepartmentRight = action => requireOneOfRights('human-resources', [action]);
 
 // 1. View & search active (non-deleted) departments
 router.get('/departments', requireAuth, async (req, res) => {
@@ -1608,12 +1570,12 @@ router.post(
         try {
             const { data: existingRows, error: lookupError } = await supabase
                 .from('department')
-                .select('deptcode, deptname')
-                .or('is_deleted.eq.false,is_deleted.is.null');
+                .select('deptcode, deptname, is_deleted');
 
             if (lookupError) throw lookupError;
 
-            const duplicate = (existingRows || []).find(
+            const activeRows = (existingRows || []).filter(d => !Boolean(d.is_deleted));
+            const duplicate = activeRows.find(
                 d =>
                     normalizeDeptCode(d.deptcode) === deptcode ||
                     normalizeDeptName(d.deptname).toLowerCase() === deptname.toLowerCase()
@@ -1628,13 +1590,25 @@ router.post(
                 });
             }
 
-            const { data, error } = await supabase
-                .from('department')
-                .insert({
-                    deptcode,
-                    deptname,
-                    is_deleted: false
-                })
+            // Reactivate if a previously soft-deleted row holds the primary key deptcode
+            const softDeletedMatch = (existingRows || []).find(
+                d => Boolean(d.is_deleted) && normalizeDeptCode(d.deptcode) === deptcode
+            );
+
+            const writeQuery = softDeletedMatch
+                ? supabase
+                      .from('department')
+                      .update({ deptname, is_deleted: false })
+                      .eq('deptcode', softDeletedMatch.deptcode)
+                : supabase
+                      .from('department')
+                      .insert({
+                          deptcode,
+                          deptname,
+                          is_deleted: false
+                      });
+
+            const { data, error } = await writeQuery
                 .select('deptcode, deptname, is_deleted')
                 .single();
 
