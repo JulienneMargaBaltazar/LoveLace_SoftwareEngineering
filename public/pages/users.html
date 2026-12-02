@@ -17,10 +17,44 @@
         .action-btn-pill { background: #f1f5f9; border: 1px solid #cbd5e1; padding: 0.2rem 0.5rem; font-size: 0.75rem; font-weight: 600; color: #334155; border-radius: 4px; cursor: pointer; transition: background-color 0.15s ease; }
         .action-btn-pill:hover { background: #e2e8f0; }
         .action-btn-pill:disabled { opacity: 0.5; cursor: not-allowed; }
-        #userFormModal.hidden, #userRightsModal.hidden { display: none !important; }
-        #userFormModal.is-open, #userRightsModal.is-open { position: fixed !important; inset: 0 !important; z-index: 9999 !important; display: flex !important; align-items: center !important; justify-content: center !important; background-color: rgba(15, 23, 42, 0.55) !important; padding: 1rem !important; }
-        #userRightsModal .rights-dialog-card { display: flex !important; flex-direction: column !important; width: 100% !important; max-width: 44rem !important; max-height: 86vh !important; background: #ffffff !important; border-radius: 0.75rem !important; overflow: hidden !important; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important; }
-        #rightsModalBody { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; overscroll-behavior: contain; }
+
+        /* Scoped popup isolation so /css/style.css does not turn rights into a full-page inline block */
+        #userFormModal.hidden,
+        #userRightsPopup.hidden {
+            display: none !important;
+        }
+        #userFormModal.is-open,
+        #userRightsPopup.is-open {
+            position: fixed !important;
+            inset: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            z-index: 9999 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background-color: rgba(15, 23, 42, 0.55) !important;
+            padding: 1.25rem !important;
+        }
+        #userRightsPopup .rights-popup-window {
+            display: flex !important;
+            flex-direction: column !important;
+            width: 100% !important;
+            max-width: 42rem !important;
+            max-height: 82vh !important;
+            background: #ffffff !important;
+            border-radius: 0.75rem !important;
+            border: 1px solid #e5e7eb !important;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3) !important;
+            overflow: hidden !important;
+        }
+        #rightsPopupScrollBody {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            max-height: 55vh !important;
+            overflow-y: auto !important;
+            overscroll-behavior: contain;
+        }
     </style>
 </head>
 <body class="admin-layout">
@@ -139,6 +173,7 @@
         </div>
     </main>
 
+    <!-- ADD / EDIT USER MODAL -->
     <div id="userFormModal" onclick="if (event.target === this) closeUserFormModal()" class="hidden">
         <div role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle" class="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
             <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
@@ -187,44 +222,45 @@
         </div>
     </div>
 
-    <div id="userRightsModal" onclick="if (event.target === this) closeRightsModal()" class="hidden">
-        <div role="dialog" aria-modal="true" aria-labelledby="rightsModalTitle" class="rights-dialog-card border border-gray-200">
+    <!-- SCROLLABLE RIGHTS POPUP WINDOW (Auto-saves changes directly to DB; no Save Rights button) -->
+    <div id="userRightsPopup" onclick="if (event.target === this) closeRightsPopup()" class="hidden">
+        <div role="dialog" aria-modal="true" aria-labelledby="rightsPopupTitle" class="rights-popup-window">
             <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between shrink-0 bg-white">
                 <div>
                     <div class="flex items-center gap-2.5">
-                        <h3 id="rightsModalTitle" class="text-base font-bold text-gray-900">
-                            Rights &mdash; <span id="rightsModalUserName">User</span>
+                        <h3 id="rightsPopupTitle" class="text-base font-bold text-gray-900">
+                            Rights &mdash; <span id="rightsPopupUserName">User</span>
                         </h3>
-                        <span id="rightsGrantedSummary" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-50 text-blue-700 border border-blue-200">0 / 0 granted</span>
+                        <span id="rightsGrantedSummary" class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-blue-50 text-blue-700 border border-blue-200">0 / 0 active</span>
                     </div>
-                    <p id="rightsModalUserEmail" class="text-xs text-gray-500 mt-0.5"></p>
+                    <p id="rightsPopupUserEmail" class="text-xs text-gray-500 mt-0.5"></p>
                 </div>
-                <button type="button" onclick="closeRightsModal()" class="text-gray-400 hover:text-gray-600 transition p-1">
+                <button type="button" onclick="closeRightsPopup()" class="text-gray-400 hover:text-gray-600 transition p-1" aria-label="Close popup">
                     <i class="fa-solid fa-xmark text-lg"></i>
                 </button>
             </div>
-            <div class="px-6 py-3 border-b border-gray-200 bg-gray-50/90 flex flex-wrap items-center gap-2.5 shrink-0">
+
+            <div class="px-6 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-2.5 shrink-0">
                 <div class="relative flex-1 min-w-[180px]">
                     <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
-                    <input type="text" id="rightsSearchInput" oninput="applyRightsFilters()" placeholder="Filter modules or permissions..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                    <input type="text" id="rightsSearchInput" oninput="applyRightsFilters()" placeholder="Filter modules or rights..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </div>
                 <select id="rightsStateFilter" onchange="applyRightsFilters()" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-medium text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <option value="all">All Permissions</option>
-                    <option value="granted">Granted Only</option>
-                    <option value="revoked">Not Granted Only</option>
+                    <option value="all">All Rights</option>
+                    <option value="granted">Allowed Only</option>
+                    <option value="revoked">Not Allowed Only</option>
                 </select>
-                <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="toggleAllVisibleRights(true)" class="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-md transition">Grant Visible</button>
-                    <button type="button" onclick="toggleAllVisibleRights(false)" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-600 text-xs font-semibold rounded-md transition">Revoke Visible</button>
-                </div>
+                <button type="button" onclick="setVisibleRights(true)" class="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-md transition">All Visible</button>
+                <button type="button" onclick="setVisibleRights(false)" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-600 text-xs font-semibold rounded-md transition">None Visible</button>
             </div>
-            <div id="rightsModalBody" class="p-6 space-y-4 bg-white">
+
+            <div id="rightsPopupScrollBody" class="p-6 space-y-4 bg-white">
                 <p class="text-xs text-gray-400">Loading user permissions...</p>
             </div>
-            <div class="px-6 py-3.5 border-t border-gray-200 bg-gray-50 flex items-center justify-end gap-3 shrink-0">
-                <div id="rightsModalError" class="text-xs text-red-600 font-medium mr-auto"></div>
-                <button type="button" onclick="closeRightsModal()" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">Cancel</button>
-                <button type="button" id="saveUserRightsBtn" onclick="saveUserRights()" class="px-6 py-2 bg-[#1e40af] hover:bg-[#1e3a8a] text-white text-xs font-semibold rounded-md shadow-sm transition">Save Rights</button>
+
+            <div class="px-6 py-3 border-t border-gray-200 bg-gray-50 flex items-center justify-between gap-3 shrink-0">
+                <span id="rightsSyncStatus" class="text-xs text-gray-500 font-medium">Changes save automatically to database</span>
+                <button type="button" onclick="closeRightsPopup()" class="px-4 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs font-semibold rounded-md transition">Close</button>
             </div>
         </div>
     </div>
@@ -235,6 +271,7 @@
         let activeFormMode = 'edit';
         let editingUserId = null;
         let currentSessionUser = { id: null, roleId: null, role: null };
+        let syncTimer = null;
 
         const DEFAULT_MODULES_CATALOGUE = {
             customer: ['add-customer', 'edit-customer', 'delete-customer', 'restore-customer'],
@@ -279,7 +316,7 @@
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
-                if (!document.getElementById('userRightsModal').classList.contains('hidden')) closeRightsModal();
+                if (!document.getElementById('userRightsPopup').classList.contains('hidden')) closeRightsPopup();
                 if (!document.getElementById('userFormModal').classList.contains('hidden')) closeUserFormModal();
             }
         });
@@ -535,44 +572,64 @@
             }
         }
 
+        // ---------------------------------------------------------
+        // RIGHTS POPUP WINDOW (SCROLLABLE + FILTERABLE + AUTO-SAVE)
+        // ---------------------------------------------------------
         async function openRightsModal(userId) {
             const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
             if (!user) { await AppDialog.alert('User record not found.', 'Error'); return; }
+
             const resolvedId = String(user.user_id ?? user.id);
             const fullName = getUserDisplayName(user);
             activeRightsUser = { id: resolvedId, name: fullName, email: user.email };
-            document.getElementById('rightsModalUserName').textContent = fullName;
-            document.getElementById('rightsModalUserEmail').textContent = user.email || '';
-            document.getElementById('rightsModalError').textContent = '';
+
+            document.getElementById('rightsPopupUserName').textContent = fullName;
+            document.getElementById('rightsPopupUserEmail').textContent = user.email || '';
             document.getElementById('rightsSearchInput').value = '';
             document.getElementById('rightsStateFilter').value = 'all';
-            const body = document.getElementById('rightsModalBody');
+            setSyncStatus('Loading permissions...', 'neutral');
+
+            const body = document.getElementById('rightsPopupScrollBody');
             body.innerHTML = '<p class="text-xs text-gray-400">Loading user permissions...</p>';
             body.scrollTop = 0;
-            const modal = document.getElementById('userRightsModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('is-open');
+
+            const popup = document.getElementById('userRightsPopup');
+            popup.classList.remove('hidden');
+            popup.classList.add('is-open');
             document.body.style.overflow = 'hidden';
 
             try {
                 const res = await fetch(`/api/admin/users/${encodeURIComponent(resolvedId)}/rights`, { credentials: 'include' });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'Failed to load user rights.');
+
                 const modules = (data.modules && Object.keys(data.modules).length > 0) ? data.modules : DEFAULT_MODULES_CATALOGUE;
                 const rawRights = Array.isArray(data.rights) ? data.rights : [];
                 const grantedSet = new Set(
                     rawRights.filter(r => r && (r.is_allowed === true || r.granted === true)).map(r => `${r.module_name || r.module}:${r.action_key || r.action}`)
                 );
                 renderRightsModules(modules, grantedSet);
+                setSyncStatus('Changes save automatically to database', 'neutral');
             } catch (err) {
                 console.error('Failed to fetch user rights:', err);
-                document.getElementById('rightsModalError').textContent = err.message;
+                setSyncStatus(err.message || 'Failed to load rights', 'error');
                 renderRightsModules(DEFAULT_MODULES_CATALOGUE, new Set());
             }
         }
 
+        function setSyncStatus(message, tone) {
+            const el = document.getElementById('rightsSyncStatus');
+            if (!el) return;
+            el.textContent = message;
+            el.className = 'text-xs font-medium ' + (
+                tone === 'error' ? 'text-red-600' :
+                tone === 'saved' ? 'text-emerald-700' :
+                tone === 'saving' ? 'text-blue-700' : 'text-gray-500'
+            );
+        }
+
         function renderRightsModules(modules, grantedSet) {
-            const body = document.getElementById('rightsModalBody');
+            const body = document.getElementById('rightsPopupScrollBody');
             const sectionsHtml = Object.entries(modules).map(([moduleKey, actions]) => {
                 const meta = MODULE_DISPLAY_META[moduleKey] || { title: moduleKey.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), icon: 'fa-solid fa-shield-halved' };
                 const checkboxesHtml = actions.map(actionKey => {
@@ -583,7 +640,7 @@
                             data-module-title="${escapeHtml(meta.title.toLowerCase())}"
                             data-action-label="${escapeHtml(label.toLowerCase())}"
                             data-action-key="${escapeHtml(actionKey.toLowerCase())}">
-                            <input type="checkbox" onchange="onRightCheckboxChange()" class="right-checkbox w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                            <input type="checkbox" onchange="onRightToggled()" class="right-checkbox w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                 data-module="${escapeHtml(moduleKey)}" data-action="${escapeHtml(actionKey)}" ${isChecked} />
                             <span>${escapeHtml(label)}</span>
                         </label>
@@ -608,22 +665,23 @@
                 `;
             }).join('');
 
-            body.innerHTML = sectionsHtml + `<div id="rightsEmptyFilterState" class="hidden py-8 text-center text-xs text-gray-400">No permissions match your current filter.</div>`;
+            body.innerHTML = sectionsHtml + `<div id="rightsEmptyFilterState" class="hidden py-8 text-center text-xs text-gray-400">No rights match your filter.</div>`;
             updateRightsCounts();
             applyRightsFilters();
         }
 
-        function onRightCheckboxChange() {
+        function onRightToggled() {
             updateRightsCounts();
             if (document.getElementById('rightsStateFilter').value !== 'all') applyRightsFilters();
+            scheduleRightsSave();
         }
 
         function updateRightsCounts() {
-            const allCheckboxes = Array.from(document.querySelectorAll('#rightsModalBody input.right-checkbox'));
+            const allCheckboxes = Array.from(document.querySelectorAll('#rightsPopupScrollBody input.right-checkbox'));
             const grantedCount = allCheckboxes.filter(cb => cb.checked).length;
             const summaryEl = document.getElementById('rightsGrantedSummary');
-            if (summaryEl) summaryEl.textContent = `${grantedCount} / ${allCheckboxes.length} granted`;
-            document.querySelectorAll('#rightsModalBody .right-module-card').forEach(card => {
+            if (summaryEl) summaryEl.textContent = `${grantedCount} / ${allCheckboxes.length} active`;
+            document.querySelectorAll('#rightsPopupScrollBody .right-module-card').forEach(card => {
                 const cbs = Array.from(card.querySelectorAll('input.right-checkbox'));
                 const checked = cbs.filter(cb => cb.checked).length;
                 const badge = card.querySelector('.module-count-badge');
@@ -635,7 +693,7 @@
             const searchQuery = (document.getElementById('rightsSearchInput')?.value || '').toLowerCase().trim();
             const stateFilter = document.getElementById('rightsStateFilter')?.value || 'all';
             let visibleCards = 0;
-            document.querySelectorAll('#rightsModalBody .right-module-card').forEach(card => {
+            document.querySelectorAll('#rightsPopupScrollBody .right-module-card').forEach(card => {
                 let visibleItemsInCard = 0;
                 card.querySelectorAll('.right-item').forEach(item => {
                     const cb = item.querySelector('input.right-checkbox');
@@ -654,53 +712,63 @@
         }
 
         function toggleModuleRights(moduleKey, checked) {
-            document.querySelectorAll(`#rightsModalBody input.right-checkbox[data-module="${moduleKey}"]`).forEach(cb => { cb.checked = checked; });
+            document.querySelectorAll(`#rightsPopupScrollBody input.right-checkbox[data-module="${moduleKey}"]`).forEach(cb => { cb.checked = checked; });
             updateRightsCounts();
             applyRightsFilters();
+            scheduleRightsSave();
         }
 
-        function toggleAllVisibleRights(checked) {
-            document.querySelectorAll('#rightsModalBody .right-item:not(.hidden) input.right-checkbox').forEach(cb => { cb.checked = checked; });
+        function setVisibleRights(checked) {
+            document.querySelectorAll('#rightsPopupScrollBody .right-item:not(.hidden) input.right-checkbox').forEach(cb => { cb.checked = checked; });
             updateRightsCounts();
             applyRightsFilters();
+            scheduleRightsSave();
         }
 
-        async function saveUserRights() {
-            if (!activeRightsUser || !activeRightsUser.id) { document.getElementById('rightsModalError').textContent = 'Missing user ID.'; return; }
-            const saveBtn = document.getElementById('saveUserRightsBtn');
-            const errEl = document.getElementById('rightsModalError');
-            errEl.textContent = '';
-            saveBtn.disabled = true;
-            saveBtn.textContent = 'Saving...';
-            const rightsPayload = Array.from(document.querySelectorAll('#rightsModalBody input.right-checkbox')).map(cb => ({
+        function scheduleRightsSave() {
+            if (!activeRightsUser || !activeRightsUser.id) return;
+            setSyncStatus('Saving to database...', 'saving');
+            clearTimeout(syncTimer);
+            syncTimer = setTimeout(persistRightsToDatabase, 200);
+        }
+
+        async function persistRightsToDatabase() {
+            if (!activeRightsUser || !activeRightsUser.id) return;
+
+            const rightsPayload = Array.from(
+                document.querySelectorAll('#rightsPopupScrollBody input.right-checkbox')
+            ).map(cb => ({
                 module_name: cb.dataset.module,
                 action_key: cb.dataset.action,
                 is_allowed: cb.checked
             }));
+
             try {
                 const res = await fetch(`/api/admin/users/${encodeURIComponent(activeRightsUser.id)}/rights`, {
-                    method: 'PUT', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
                     body: JSON.stringify({ rights: rightsPayload })
                 });
+
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error || data.message || `Failed to save user rights (${res.status}).`);
-                const savedName = activeRightsUser.name;
-                closeRightsModal();
-                await AppDialog.alert(`Permissions updated for ${savedName}.`, 'Rights Saved');
+                if (!res.ok) {
+                    throw new Error(data.error || data.message || `Failed to save rights (${res.status}).`);
+                }
+
+                setSyncStatus('Saved to database', 'saved');
             } catch (err) {
-                console.error('Error saving user rights:', err);
-                errEl.textContent = err.message;
-            } finally {
-                saveBtn.disabled = false;
-                saveBtn.textContent = 'Save Rights';
+                console.error('Error auto-saving rights:', err);
+                setSyncStatus(err.message || 'Failed to save rights', 'error');
             }
         }
 
-        function closeRightsModal() {
+        function closeRightsPopup() {
+            clearTimeout(syncTimer);
             activeRightsUser = null;
-            const modal = document.getElementById('userRightsModal');
-            modal.classList.add('hidden');
-            modal.classList.remove('is-open');
+            const popup = document.getElementById('userRightsPopup');
+            popup.classList.add('hidden');
+            popup.classList.remove('is-open');
             document.body.style.overflow = '';
         }
 
