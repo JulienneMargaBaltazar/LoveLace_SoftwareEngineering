@@ -18,7 +18,7 @@
         .action-btn-pill:hover { background: #e2e8f0; }
         .action-btn-pill:disabled { opacity: 0.5; cursor: not-allowed; }
 
-        /* Scoped popup isolation so /css/style.css does not turn rights into a full-page inline block */
+        /* Centered, content-sized dialog boxes */
         #userFormModal.hidden,
         #userRightsPopup.hidden {
             display: none !important;
@@ -29,19 +29,36 @@
             inset: 0 !important;
             width: 100vw !important;
             height: 100vh !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 1.25rem !important;
             z-index: 9999 !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
             background-color: rgba(15, 23, 42, 0.55) !important;
-            padding: 1.25rem !important;
+            box-sizing: border-box !important;
+        }
+        #userFormModal .form-dialog-card {
+            width: 100% !important;
+            max-width: 28rem !important;
+            height: auto !important;
+            max-height: 88vh !important;
+            margin: auto !important;
+            background: #ffffff !important;
+            border-radius: 0.75rem !important;
+            border: 1px solid #e5e7eb !important;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3) !important;
+            overflow-y: auto !important;
         }
         #userRightsPopup .rights-popup-window {
             display: flex !important;
             flex-direction: column !important;
             width: 100% !important;
             max-width: 42rem !important;
-            max-height: 82vh !important;
+            height: auto !important;
+            max-height: 85vh !important;
+            margin: auto !important;
             background: #ffffff !important;
             border-radius: 0.75rem !important;
             border: 1px solid #e5e7eb !important;
@@ -51,7 +68,7 @@
         #rightsPopupScrollBody {
             flex: 1 1 auto !important;
             min-height: 0 !important;
-            max-height: 55vh !important;
+            max-height: 56vh !important;
             overflow-y: auto !important;
             overscroll-behavior: contain;
         }
@@ -175,7 +192,7 @@
 
     <!-- ADD / EDIT USER MODAL -->
     <div id="userFormModal" onclick="if (event.target === this) closeUserFormModal()" class="hidden">
-        <div role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle" class="bg-white rounded-xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden">
+        <div role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle" class="form-dialog-card">
             <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
                 <div>
                     <h3 id="userFormModalTitle" class="text-base font-bold text-gray-900">Edit User</h3>
@@ -222,7 +239,7 @@
         </div>
     </div>
 
-    <!-- SCROLLABLE RIGHTS POPUP WINDOW (Auto-saves changes directly to DB; no Save Rights button) -->
+    <!-- SCROLLABLE RIGHTS POPUP WINDOW -->
     <div id="userRightsPopup" onclick="if (event.target === this) closeRightsPopup()" class="hidden">
         <div role="dialog" aria-modal="true" aria-labelledby="rightsPopupTitle" class="rights-popup-window">
             <div class="px-6 py-4 border-b border-gray-200 flex items-start justify-between shrink-0 bg-white">
@@ -240,8 +257,8 @@
                 </button>
             </div>
 
-            <div class="px-6 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-2.5 shrink-0">
-                <div class="relative flex-1 min-w-[180px]">
+            <div class="px-6 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center gap-3 shrink-0">
+                <div class="relative flex-1 min-w-[170px]">
                     <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
                     <input type="text" id="rightsSearchInput" oninput="applyRightsFilters()" placeholder="Filter modules or rights..." class="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </div>
@@ -250,8 +267,10 @@
                     <option value="granted">Allowed Only</option>
                     <option value="revoked">Not Allowed Only</option>
                 </select>
-                <button type="button" onclick="setVisibleRights(true)" class="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-md transition">All Visible</button>
-                <button type="button" onclick="setVisibleRights(false)" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-600 text-xs font-semibold rounded-md transition">None Visible</button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="setVisibleRights(true)" class="px-2.5 py-1.5 bg-white border border-blue-200 hover:bg-blue-50 text-blue-700 text-xs font-semibold rounded-md transition whitespace-nowrap">All Visible</button>
+                    <button type="button" onclick="setVisibleRights(false)" class="px-2.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-100 text-gray-600 text-xs font-semibold rounded-md transition whitespace-nowrap">None Visible</button>
+                </div>
             </div>
 
             <div id="rightsPopupScrollBody" class="p-6 space-y-4 bg-white">
@@ -572,9 +591,6 @@
             }
         }
 
-        // ---------------------------------------------------------
-        // RIGHTS POPUP WINDOW (SCROLLABLE + FILTERABLE + AUTO-SAVE)
-        // ---------------------------------------------------------
         async function openRightsModal(userId) {
             const user = usersData.find(u => String(u.user_id ?? u.id) === String(userId));
             if (!user) { await AppDialog.alert('User record not found.', 'Error'); return; }
