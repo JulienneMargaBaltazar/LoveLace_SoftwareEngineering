@@ -130,11 +130,12 @@ router.get('/my-rights', requireAuth, async (req, res) => {
 // 1. GET /api/admin/users - Retrieve user directory
 router.get('/users', requireAdmin, async (req, res) => {
     try {
-        const requesterRoleId = req.session.roleId;
+        const requesterRoleId = Number(req.session.roleId);
 
         let query = supabase
             .from('app_user')
-            .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp');
+            .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp')
+            .order('first_name', { ascending: true });
 
         if (requesterRoleId === 2) {
             query = query.neq('role_id', 1);
@@ -153,52 +154,171 @@ router.get('/users', requireAdmin, async (req, res) => {
 // 2. POST /api/admin/users - Add a new user
 router.post('/users', requireAdmin, async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const requesterRoleId = Number(req.session.roleId);
+        const firstName = typeof req.body.first_name === 'string' ? req.body.first_name.trim() : '';
+        const lastName = typeof req.body.last_name === 'string' ? req.body.last_name.trim() : '';
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const password = typeof req.body.password === 'string' ? req.body.password : '';
+        const requestedRoleId = Number(req.body.role_id || 3);
+
+        if (!email || !password) {
+            return res.status(400).json({ error: 'Email and password are required.' });
+        }
+
+        if (password.length < 6) {
+            return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+        }
+
+        const assignedRoleId = (requesterRoleId === 1 && [1, 2, 3].includes(requestedRoleId))
+            ? requestedRoleId
+            : 3;
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
+        const insertPayload = {
+            email,
+            password_hash: hashedPassword,
+            role_id: assignedRoleId,
+            status: 'active',
+            is_blocked: false
+        };
+        if (firstName) insertPayload.first_name = firstName;
+        if (lastName) insertPayload.last_name = lastName;
+
         const { data, error } = await supabase
             .from('app_user')
-            .insert([{
-                email,
-                password_hash: hashedPassword,
-                role_id: 3, // FORCE new users to be regular users by default
-                status: 'active',
-                is_blocked: false
-            }])
-            .select();
+            .insert([insertPayload])
+            .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp');
 
-        if (error) throw error;
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'A user with this email already exists.' });
+            }
+            throw error;
+        }
 
-        res.status(201).json({ message: 'User created successfully', user: data[0] });
+        res.status(201).json({ message: 'User created successfully.', user: data[0] });
     } catch (err) {
         console.error('Error creating user:', err.message);
         res.status(500).json({ error: 'Internal server error while creating user.' });
     }
 });
 
-// 3. PATCH /api/admin/users/:userId/status - Toggle block/unblock status
-router.patch('/users/:userId/status', requireAdmin, async (req, res) => {
+// 2b. PUT /api/admin/users/:userId - Edit user profile details & role
+router.put('/users/:userId', requireAdmin, async (req, res) => {
     try {
-        const requesterRoleId = req.session.roleId;
+        const requesterRoleId = Number(req.session.roleId);
+        const currentSessionUserId = String(req.session.userId || '');
         const { userId } = req.params;
-        const { is_blocked } = req.body;
+
+        const firstName = typeof req.body.first_name === 'string' ? req.body.first_name.trim() : '';
+        const lastName = typeof req.body.last_name === 'string' ? req.body.last_name.trim() : '';
+        const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+        const hasRoleField = req.body.role_id !== undefined && req.body.role_id !== null;
+        const nextRoleId = hasRoleField ? Number(req.body.role_id) : null;
+
+        if (!firstName || !lastName || !email) {
+            return res.status(400).json({ error: 'First name, last name, and email are required.' });
+        }
 
         const { data: targetUser, error: fetchError } = await supabase
             .from('app_user')
-            .select('role_id, is_blocked')
+            .select('user_id, role_id, is_blocked')
             .eq('user_id', userId)
-            .single();
+            .maybeSingle();
 
-        if (fetchError || !targetUser) {
+        if (fetchError) throw fetchError;
+        if (!targetUser) {
             return res.status(404).json({ error: 'Target user not found.' });
         }
 
-        if (requesterRoleId === 2 && targetUser.role_id === 1) {
+        if (requesterRoleId === 2 && Number(targetUser.role_id) === 1) {
+            return res.status(403).json({ error: 'Unauthorized: Cannot modify a Superadmin account.' });
+        }
+
+        const updatePayload = {
+            first_name: firstName,
+            last_name: lastName,
+            email
+        };
+
+        if (hasRoleField && [1, 2, 3].includes(nextRoleId) && nextRoleId !== Number(targetUser.role_id)) {
+            if (requesterRoleId !== 1) {
+                return res.status(403).json({ error: 'Forbidden: Only Superadmins can change user roles.' });
+            }
+            if (currentSessionUserId && String(userId) === currentSessionUserId) {
+                return res.status(403).json({ error: 'Action blocked: You cannot modify your own role.' });
+            }
+            if (Number(targetUser.role_id) === 1 && nextRoleId !== 1) {
+                const { count, error: countError } = await supabase
+                    .from('app_user')
+                    .select('user_id', { count: 'exact', head: true })
+                    .eq('role_id', 1)
+                    .eq('is_blocked', false);
+
+                if (countError) throw countError;
+                if (count <= 1) {
+                    return res.status(400).json({
+                        error: 'Action blocked: Cannot demote the last remaining Superadmin account.'
+                    });
+                }
+            }
+            updatePayload.role_id = nextRoleId;
+        }
+
+        const { data: updated, error: updateError } = await supabase
+            .from('app_user')
+            .update(updatePayload)
+            .eq('user_id', userId)
+            .select('user_id, first_name, last_name, email, role_id, is_blocked, status, stamp')
+            .single();
+
+        if (updateError) {
+            if (updateError.code === '23505') {
+                return res.status(409).json({ error: 'Another account already uses this email address.' });
+            }
+            throw updateError;
+        }
+
+        return res.status(200).json({ message: 'User updated successfully.', user: updated });
+    } catch (err) {
+        console.error('Error updating user:', err.message);
+        return res.status(500).json({ error: 'Internal server error while updating user.' });
+    }
+});
+
+// 3. PATCH /api/admin/users/:userId/status - Toggle block/unblock status
+router.patch('/users/:userId/status', requireAdmin, async (req, res) => {
+    try {
+        const requesterRoleId = Number(req.session.roleId);
+        const currentSessionUserId = String(req.session.userId || '');
+        const { userId } = req.params;
+        const { is_blocked } = req.body;
+
+        if (typeof is_blocked !== 'boolean') {
+            return res.status(400).json({ error: 'is_blocked boolean value is required.' });
+        }
+
+        if (currentSessionUserId && String(userId) === currentSessionUserId && is_blocked) {
+            return res.status(403).json({ error: 'Action blocked: You cannot block your own account.' });
+        }
+
+        const { data: targetUser, error: fetchError } = await supabase
+            .from('app_user')
+            .select('role_id, is_blocked, status')
+            .eq('user_id', userId)
+            .maybeSingle();
+
+        if (fetchError) throw fetchError;
+        if (!targetUser) {
+            return res.status(404).json({ error: 'Target user not found.' });
+        }
+
+        if (requesterRoleId === 2 && Number(targetUser.role_id) === 1) {
             return res.status(403).json({ error: 'Unauthorized: Cannot modify Superadmin status.' });
         }
 
-        if (targetUser.role_id === 1 && is_blocked === true) {
+        if (Number(targetUser.role_id) === 1 && is_blocked === true) {
             const { count, error: countError } = await supabase
                 .from('app_user')
                 .select('user_id', { count: 'exact', head: true })
@@ -214,9 +334,13 @@ router.patch('/users/:userId/status', requireAdmin, async (req, res) => {
             }
         }
 
+        const nextStatus = is_blocked
+            ? 'inactive'
+            : (String(targetUser.status || '').toLowerCase() === 'inactive' ? 'active' : (targetUser.status || 'active'));
+
         const { error: updateError } = await supabase
             .from('app_user')
-            .update({ is_blocked })
+            .update({ is_blocked, status: nextStatus })
             .eq('user_id', userId);
 
         if (updateError) throw updateError;
@@ -238,10 +362,11 @@ router.get('/pending-users', requireSuperadmin, async (req, res) => {
         const { data: users, error } = await supabase
             .from('app_user')
             .select('user_id, first_name, last_name, email, role_id, status, stamp')
-            .eq('status', 'pending');
+            .eq('status', 'pending')
+            .order('stamp', { ascending: true });
 
         if (error) throw error;
-        res.status(200).json({ users });
+        res.status(200).json({ users: users || [] });
     } catch (err) {
         console.error('Error fetching pending users:', err.message);
         res.status(500).json({ error: 'Internal server error while fetching pending users.' });
@@ -252,22 +377,59 @@ router.get('/pending-users', requireSuperadmin, async (req, res) => {
 router.patch('/users/:userId/approve', requireSuperadmin, async (req, res) => {
     try {
         const { userId } = req.params;
-        const { role_id } = req.body;
+        const { role_id } = req.body || {};
 
-        const updatePayload = { status: 'active' };
-        if (role_id) updatePayload.role_id = role_id;
+        const updatePayload = { status: 'active', is_blocked: false };
+        if (role_id && [1, 2, 3].includes(Number(role_id))) {
+            updatePayload.role_id = Number(role_id);
+        }
 
         const { data, error } = await supabase
             .from('app_user')
             .update(updatePayload)
             .eq('user_id', userId)
-            .select();
+            .select('user_id, first_name, last_name, email, role_id, status, is_blocked');
 
         if (error) throw error;
+        if (!data || data.length === 0) {
+            return res.status(404).json({ error: 'Pending user not found.' });
+        }
+
         res.status(200).json({ message: 'User approved and activated successfully.', user: data[0] });
     } catch (err) {
         console.error('Error approving user:', err.message);
         res.status(500).json({ error: 'Internal server error while approving user.' });
+    }
+});
+
+// 5b. PATCH /api/admin/users/:userId/reject - Reject pending user registration
+router.patch('/users/:userId/reject', requireSuperadmin, async (req, res) => {
+    try {
+        const { userId } = req.params;
+
+        const { data: targetUser, error: fetchError } = await supabase
+            .from('app_user')
+            .select('user_id, status')
+            .eq('user_id', userId)
+            .maybeSingle();
+
+        if (fetchError) throw fetchError;
+        if (!targetUser) {
+            return res.status(404).json({ error: 'User not found.' });
+        }
+
+        const { data, error } = await supabase
+            .from('app_user')
+            .update({ status: 'rejected', is_blocked: true })
+            .eq('user_id', userId)
+            .select('user_id, first_name, last_name, email, role_id, status, is_blocked');
+
+        if (error) throw error;
+
+        res.status(200).json({ message: 'User registration rejected.', user: data?.[0] || null });
+    } catch (err) {
+        console.error('Error rejecting user:', err.message);
+        res.status(500).json({ error: 'Internal server error while rejecting user.' });
     }
 });
 
@@ -276,9 +438,9 @@ router.patch('/users/:userId/role', requireSuperadmin, async (req, res) => {
     try {
         const { userId } = req.params;
         const { target_role_id } = req.body;
-        const currentSessionUserId = req.session.userId;
+        const currentSessionUserId = String(req.session.userId || '');
 
-        if (currentSessionUserId && userId === currentSessionUserId) {
+        if (currentSessionUserId && String(userId) === currentSessionUserId) {
             return res.status(403).json({
                 error: 'Action blocked: You cannot modify your own account role from the user directory.'
             });
@@ -1143,7 +1305,7 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
             .select('prodcode, unitprice, effdate, is_deleted')
             .single();
 
-        if (error) throw error;
+        if (insertError) throw insertError;
 
         return res.status(201).json({
             success: true,
@@ -1794,8 +1956,24 @@ router.get('/users/:userId/rights', requireAdmin, async (req, res) => {
 
 router.put('/users/:id/rights', requireAdmin, async (req, res) => {
     try {
-        const targetUserId = req.params.id;
+        const requesterRoleId = Number(req.session.roleId);
+        const targetUserId = String(req.params.id).trim();
         const body = req.body;
+
+        const { data: targetUser, error: userErr } = await supabase
+            .from('app_user')
+            .select('user_id, role_id')
+            .eq('user_id', targetUserId)
+            .maybeSingle();
+
+        if (userErr) throw userErr;
+        if (!targetUser) {
+            return res.status(404).json({ error: 'Target user not found.' });
+        }
+
+        if (requesterRoleId === 2 && Number(targetUser.role_id) === 1) {
+            return res.status(403).json({ error: 'Unauthorized: Cannot modify Superadmin permissions.' });
+        }
 
         let rightsToProcess = [];
 
@@ -1813,28 +1991,66 @@ router.put('/users/:id/rights', requireAdmin, async (req, res) => {
             return res.status(400).json({ error: 'Invalid payload: no valid rights data provided.' });
         }
 
-        for (const right of rightsToProcess) {
-            const { error: upsertError } = await supabase
-                .from('user_rights')
-                .upsert({
-                    user_id: targetUserId,
-                    module_name: right.module_name,
-                    action_key: right.action_key,
-                    is_allowed: right.is_allowed,
-                    is_deleted: !right.is_allowed,
-                    stamp: new Date()
-                }, { onConflict: 'user_id,module_name,action_key' });
+        const { data: existingRows, error: fetchRightsErr } = await supabase
+            .from('user_rights')
+            .select('module_name, action_key')
+            .eq('user_id', targetUserId);
 
-            if (upsertError) {
-                console.error('Supabase upsert error:', upsertError);
-                throw upsertError;
+        if (fetchRightsErr) throw fetchRightsErr;
+
+        const existingKeys = new Set(
+            (existingRows || []).map(r => `${r.module_name}:${r.action_key}`)
+        );
+
+        const toInsert = [];
+        const toUpdate = [];
+
+        for (const right of rightsToProcess) {
+            const moduleName = String(right.module_name || '').trim().toLowerCase();
+            const actionKey = String(right.action_key || '').trim();
+            if (!moduleName || !actionKey) continue;
+
+            const isAllowed = Boolean(right.is_allowed);
+            const key = `${moduleName}:${actionKey}`;
+
+            if (existingKeys.has(key)) {
+                toUpdate.push({ module_name: moduleName, action_key: actionKey, is_allowed: isAllowed });
+            } else if (isAllowed) {
+                toInsert.push({
+                    user_id: targetUserId,
+                    module_name: moduleName,
+                    action_key: actionKey,
+                    is_allowed: true,
+                    is_deleted: false
+                });
             }
+        }
+
+        if (toInsert.length > 0) {
+            const { error: insertErr } = await supabase
+                .from('user_rights')
+                .insert(toInsert);
+            if (insertErr) throw insertErr;
+        }
+
+        for (const row of toUpdate) {
+            const { error: updateErr } = await supabase
+                .from('user_rights')
+                .update({
+                    is_allowed: row.is_allowed,
+                    is_deleted: !row.is_allowed
+                })
+                .eq('user_id', targetUserId)
+                .eq('module_name', row.module_name)
+                .eq('action_key', row.action_key);
+
+            if (updateErr) throw updateErr;
         }
 
         return res.status(200).json({ success: true, message: 'Rights updated successfully.' });
     } catch (err) {
         console.error('Error updating rights:', err);
-        return res.status(500).json({ error: err.message });
+        return res.status(500).json({ error: err.message || 'Failed to update rights.' });
     }
 });
 
