@@ -564,58 +564,38 @@ body.admin-layout {
 .admin-layout .top-header {
     z-index: 1000 !important;
 }
+/* Keep sticky header below modal backdrop while above page content */
+.admin-layout .top-header {
+    z-index: 1000 !important;
+}
 
-/* Ensure modal & its backdrop cover the header and full viewport */
-.admin-layout [id*="Modal"],
-.admin-layout [id$="Modal"],
-.admin-layout [role="dialog"] {
+/* Outer modal backdrops cover full viewport; inner dialog cards stay content-sized */
+.admin-layout .modal-backdrop,
+.admin-layout [id$="Modal"].is-open,
+.admin-layout [id$="Popup"].is-open {
     position: fixed !important;
     inset: 0 !important;
     width: 100vw !important;
     height: 100vh !important;
     z-index: 2000 !important;
+    pointer-events: auto !important;
 }
 
-/* Compact height & centering override for HR modal cards */
-.admin-layout .hr-modal-backdrop {
-    position: fixed !important;
-    inset: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    z-index: 9999 !important;
-    background: rgba(15, 23, 42, 0.55) !important;
-    display: none !important;
-    align-items: center !important;
-    justify-content: center !important;
-    padding: 1.5rem !important;
-}
-
-.admin-layout .hr-modal-backdrop.is-open {
-    display: flex !important;
-}
-
-.admin-layout .hr-modal-backdrop > .hr-modal-card {
+.admin-layout [role="dialog"] {
     position: relative !important;
     inset: auto !important;
-    top: auto !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
-    transform: none !important;
-    margin: auto !important;
-    width: 100% !important;
-    max-width: 440px !important;
+    width: auto !important;
     height: auto !important;
-    min-height: 0 !important;
-    max-height: calc(100vh - 3rem) !important;
-    flex: 0 1 auto !important;
-    background: #ffffff !important;
-    border-radius: 12px !important;
-    border: 1px solid #e5e7eb !important;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.28) !important;
-    overflow-y: auto !important;
+    pointer-events: auto !important;
 }
-
-.admin-layout .hr-modal-backdrop > .hr-history-card {
-    max-width: 768px !important;
-}
+/* Clean modal backdrop above sticky header across all pages */
+[id$="Modal"].fixed,
+[id$="Modal"].fixed.inset-0,
+.modal-backdrop,
+.modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 9999 !important;
+  background-color: rgba(15, 23, 42, 0.35) !important;
+  backdrop-filter: blur(2px);
+ }

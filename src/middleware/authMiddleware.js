@@ -1,5 +1,13 @@
 import { supabase } from '../config/supabaseClient.js';
 
+const roleLabel = (roleId) => {
+  const id = Number(roleId);
+  if (id === 1) return 'Superadmin';
+  if (id === 2) return 'Admin';
+  if (id === 3) return 'User';
+  return `Role ${id}`;
+};
+
 const authMiddleware = async (req, res, next) => {
   // 1. Force headers to prevent the browser from caching secure layouts (Fixes TC-05: Back-button routing)
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -15,15 +23,56 @@ const authMiddleware = async (req, res, next) => {
     // 3. Server-side token guardrail validation (Fixes TC-05 & TC-07)
     // Extract access token if passed via custom header, query, or check active session data
     const accessToken = req.headers.authorization?.split(' ')[1] || req.session.accessToken;
-    
+
     if (accessToken) {
       const { data: { user }, error } = await supabase.auth.getUser(accessToken);
-      
+
       // If the token has been globally signed out or invalidated on the server backend
       if (error || !user) {
         req.session = null; // Wipe local session trace
         return res.status(401).json({ error: 'Session invalid or server-side token invalidated.' });
       }
+    }
+
+    // 4. Sync/check current role and block status from app_user
+    const { data: dbUser, error: dbUserError } = await supabase
+      .from('app_user')
+      .select('role_id, is_blocked, status, first_name, last_name, email')
+      .eq('user_id', req.session.userId)
+      .maybeSingle();
+
+    if (!dbUserError && dbUser) {
+      if (dbUser.is_blocked || String(dbUser.status || '').toLowerCase() === 'blocked') {
+        req.session = null;
+        return res.status(403).json({ error: 'Account has been blocked.' });
+      }
+
+      console.log('[authMiddleware]', {
+  userId: req.session?.userId,
+  sessionRoleId: req.session?.roleId,
+  dbRoleId: dbUser?.role_id,
+  dbUserError: dbUserError?.message || null
+});
+
+      const prevRoleId = Number(req.session.roleId);
+      const nextRoleId = Number(dbUser.role_id);
+
+      if (Number.isFinite(prevRoleId) && Number.isFinite(nextRoleId) && prevRoleId !== nextRoleId) {
+        const fromRole = roleLabel(prevRoleId);
+        const toRole = roleLabel(nextRoleId);
+        req.session = null;
+        return res.status(401).json({
+          code: 'ROLE_CHANGED',
+          previousRole: fromRole,
+          newRole: toRole,
+          error: `Session stopped: your role changed from ${fromRole} to ${toRole}. Please log in again.`
+        });
+      }
+
+      req.session.roleId = nextRoleId;
+      req.session.firstName = dbUser.first_name;
+      req.session.lastName = dbUser.last_name;
+      req.session.email = dbUser.email;
     }
   } catch (err) {
     return res.status(401).json({ error: 'Session verification failed.' });
@@ -47,7 +96,7 @@ export const requireSuperadmin = async (req, res, next) => {
 export const requireAdmin = async (req, res, next) => {
   // Chain the server token & cache guard check
   authMiddleware(req, res, () => {
-    const userRole = req.session.roleId; 
+    const userRole = req.session.roleId;
     if (userRole !== 2 && userRole !== 1) {
       return res.status(403).json({ error: 'Forbidden. Administrator privileges required.' });
     }
