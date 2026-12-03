@@ -211,6 +211,130 @@
         </div>
     </div>
 
+<!-- Create / Edit Employee Centered Popup Modal -->
+    <div id="employeeModal" onclick="if (event.target === this) closeEmployeeModal()" class="hr-modal-backdrop">
+        <div role="dialog" aria-modal="true" aria-labelledby="employeeModalTitle" class="hr-modal-card" style="max-width: 520px !important;">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h2 id="employeeModalTitle" class="font-bold text-gray-900 text-base">Add Employee</h2>
+                    <p id="employeeModalSubtitle" class="text-xs text-gray-500">Enter employee details, job, and department.</p>
+                </div>
+                <button type="button" onclick="closeEmployeeModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="employeeForm" onsubmit="submitEmployeeForm(event)" class="p-6 space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="empNoInput" class="block text-xs font-semibold text-gray-700 mb-1">Emp No <span class="text-red-500">*</span></label>
+                        <input
+                            id="empNoInput"
+                            name="empno"
+                            type="text"
+                            required
+                            placeholder="e.g., 00013"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100"
+                        >
+                    </div>
+                    <div>
+                        <label for="empGenderInput" class="block text-xs font-semibold text-gray-700 mb-1">Gender</label>
+                        <select
+                            id="empGenderInput"
+                            name="gender"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            <option value="M">M</option>
+                            <option value="F">F</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="empFirstNameInput" class="block text-xs font-semibold text-gray-700 mb-1">First Name <span class="text-red-500">*</span></label>
+                        <input
+                            id="empFirstNameInput"
+                            name="firstname"
+                            type="text"
+                            required
+                            placeholder="e.g., Jane"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                    </div>
+                    <div>
+                        <label for="empLastNameInput" class="block text-xs font-semibold text-gray-700 mb-1">Last Name <span class="text-red-500">*</span></label>
+                        <input
+                            id="empLastNameInput"
+                            name="lastname"
+                            type="text"
+                            required
+                            placeholder="e.g., Doe"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="empDeptInput" class="block text-xs font-semibold text-gray-700 mb-1">Department <span class="text-red-500">*</span></label>
+                        <select
+                            id="empDeptInput"
+                            name="deptcode"
+                            required
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            <option value="">Select department...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="empJobInput" class="block text-xs font-semibold text-gray-700 mb-1">Job <span class="text-red-500">*</span></label>
+                        <select
+                            id="empJobInput"
+                            name="jobcode"
+                            required
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                            <option value="">Select job...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="empBirthDateInput" class="block text-xs font-semibold text-gray-700 mb-1">Birth Date</label>
+                        <input
+                            id="empBirthDateInput"
+                            name="birthdate"
+                            type="date"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                    </div>
+                    <div>
+                        <label for="empHireDateInput" class="block text-xs font-semibold text-gray-700 mb-1">Hire Date</label>
+                        <input
+                            id="empHireDateInput"
+                            name="hiredate"
+                            type="date"
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        >
+                    </div>
+                </div>
+
+                <div id="empModalError" role="alert" aria-live="polite" class="text-xs font-medium text-red-600 min-h-[1rem]"></div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-gray-100">
+                    <button type="button" onclick="closeEmployeeModal()" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50">
+                        Cancel
+                    </button>
+                    <button type="submit" id="saveEmployeeBtn" class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 rounded-md hover:bg-blue-700">
+                        Save Employee
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Job History Centered Popup Modal -->
     <div id="historyModal" onclick="if (event.target === this) closeHistory()" class="hr-modal-backdrop">
         <div class="hr-modal-card hr-history-card">
@@ -300,6 +424,8 @@ let jobsData = [];
 let departmentsData = [];
 let editingJobCode = null;
 let editingDeptCode = null;
+let editingEmpNo = null;
+let employeeRights = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     await checkSession();
@@ -511,10 +637,10 @@ function renderEmployeesTable(query) {
                         <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(statusLabel)}
                     </span>
                 </td>
-                <td class="py-4 px-6 text-right">
+               <td class="py-4 px-6 text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
                         <button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>
-                        <button type="button" onclick="AppDialog.alert('Editing employee ${escapeHtml(empNo)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
+                        <button type="button" onclick="openEditEmployeeModal('${escapeHtml(empNo)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
                     </div>
                 </td>
             </tr>`;
@@ -774,17 +900,27 @@ async function showHistory(empno) {
     const tbody = document.getElementById('historyTableBody');
     tbody.innerHTML = '<tr><td colspan="4" class="py-6 text-center text-gray-400">Loading history...</td></tr>';
     try {
-        const response = await fetch(`/api/admin/reports/employee-history?empNo=${encodeURIComponent(empno)}`, {credentials:'include'});
+        const response = await fetch(`/api/admin/reports/employee-history?empNo=${encodeURIComponent(empno)}`, { credentials: 'include' });
         const data = await response.json();
-        if(!response.ok) throw new Error(data.error || 'Failed to load employee history.');
-        tbody.innerHTML = data.records?.length ? data.records.map(row => `
+        if (!response.ok) throw new Error(data.error || 'Failed to load employee history.');
+
+        const canViewSalary = data.canViewSalary === true;
+
+        tbody.innerHTML = data.records?.length ? data.records.map(row => {
+            const isRedacted = !canViewSalary || row.salaryRedacted || row.salary === null;
+            const salaryCell = isRedacted
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-500 text-xs font-mono select-none" title="Requires view-salary right"><i class="fa-solid fa-lock text-[10px]"></i> ••••••</span>`
+                : Number(row.salary || 0).toFixed(2);
+
+            return `
             <tr class="border-b border-gray-100 text-sm">
                 <td class="py-3 px-4">${escapeHtml(row.effdate || '—')}</td>
                 <td class="py-3 px-4">${escapeHtml(row.jobcode || '—')}</td>
                 <td class="py-3 px-4">${escapeHtml(row.deptcode || '—')}</td>
-                <td class="py-3 px-4 text-right">${Number(row.salary || 0).toFixed(2)}</td>
-            </tr>`).join('') : '<tr><td colspan="4" class="py-6 text-center text-gray-400">No job history found.</td></tr>';
-    } catch(error) {
+                <td class="py-3 px-4 text-right">${salaryCell}</td>
+            </tr>`;
+        }).join('') : '<tr><td colspan="4" class="py-6 text-center text-gray-400">No job history found.</td></tr>';
+    } catch (error) {
         document.getElementById('historyError').innerText = error.message;
         tbody.innerHTML = '';
     }
@@ -810,7 +946,144 @@ async function openAddModal() {
         openAddDepartmentModal();
         return;
     }
-    await AppDialog.alert(`Opening modal to add new ${currentSegment.slice(0, -1)}...`);
+    openAddEmployeeModal();
+}
+function populateEmployeeSelects(selectedDept = '', selectedJob = '') {
+    const activeDepts = departmentsData.filter(d => !Boolean(d.is_deleted));
+    document.getElementById('empDeptInput').innerHTML =
+        '<option value="">Select department...</option>' +
+        activeDepts.map(d => {
+            const code = String(d.deptcode || '').trim().toUpperCase();
+            const name = String(d.deptname || code);
+            return `<option value="${escapeHtml(code)}">${escapeHtml(code)} — ${escapeHtml(name)}</option>`;
+        }).join('');
+
+    const activeJobs = jobsData.filter(j => !Boolean(j.is_deleted) && j.status !== 'Inactive' && j.status !== 'Archived');
+    document.getElementById('empJobInput').innerHTML =
+        '<option value="">Select job...</option>' +
+        activeJobs.map(j => {
+            const code = String(j.jobcode || j.code || '').trim().toUpperCase();
+            const desc = String(j.jobdesc || j.description || j.jobname || code);
+            return `<option value="${escapeHtml(code)}">${escapeHtml(code)} — ${escapeHtml(desc)}</option>`;
+        }).join('');
+
+    if (selectedDept) document.getElementById('empDeptInput').value = String(selectedDept).trim().toUpperCase();
+    if (selectedJob) document.getElementById('empJobInput').value = String(selectedJob).trim().toUpperCase();
+}
+
+function openAddEmployeeModal() {
+    editingEmpNo = null;
+    document.getElementById('employeeModalTitle').innerText = 'Add Employee';
+
+    const empNoInput = document.getElementById('empNoInput');
+    empNoInput.disabled = false;
+    empNoInput.value = '';
+
+    document.getElementById('empFirstNameInput').value = '';
+    document.getElementById('empLastNameInput').value = '';
+    document.getElementById('empGenderInput').value = 'M';
+    document.getElementById('empBirthDateInput').value = '';
+    document.getElementById('empHireDateInput').value = new Date().toISOString().split('T')[0];
+    document.getElementById('empModalError').innerText = '';
+
+    populateEmployeeSelects();
+
+    document.getElementById('employeeModal').classList.add('is-open');
+    empNoInput.focus();
+}
+
+function openEditEmployeeModal(empno) {
+    const emp = employeesData.find(
+        e => String(e.empno || e.id || '').trim().toUpperCase() === String(empno || '').trim().toUpperCase()
+    );
+    if (!emp) {
+        AppDialog.alert('Employee record not found.', 'Not Found');
+        return;
+    }
+
+    editingEmpNo = String(emp.empno || emp.id || '').trim();
+    document.getElementById('employeeModalTitle').innerText = `Edit Employee — ${editingEmpNo}`;
+
+    const empNoInput = document.getElementById('empNoInput');
+    empNoInput.value = editingEmpNo;
+    empNoInput.disabled = true;
+
+    document.getElementById('empFirstNameInput').value = emp.firstname || emp.first_name || '';
+    document.getElementById('empLastNameInput').value = emp.lastname || emp.last_name || '';
+    document.getElementById('empGenderInput').value = emp.gender || 'M';
+    document.getElementById('empBirthDateInput').value = emp.birthdate || emp.birth_date || '';
+    document.getElementById('empHireDateInput').value = emp.hiredate || emp.hire_date || '';
+    document.getElementById('empModalError').innerText = '';
+
+    populateEmployeeSelects(emp.deptcode || emp.dept_code || '', emp.jobcode || emp.job_code || '');
+
+    document.getElementById('employeeModal').classList.add('is-open');
+    document.getElementById('empFirstNameInput').focus();
+}
+
+function closeEmployeeModal() {
+    editingEmpNo = null;
+    document.getElementById('empNoInput').disabled = false;
+    document.getElementById('employeeModal').classList.remove('is-open');
+    document.getElementById('empModalError').innerText = '';
+}
+
+async function submitEmployeeForm(event) {
+    event.preventDefault();
+    const errEl = document.getElementById('empModalError');
+    const saveBtn = document.getElementById('saveEmployeeBtn');
+    errEl.innerText = '';
+
+    const empno = document.getElementById('empNoInput').value.trim();
+    const firstname = document.getElementById('empFirstNameInput').value.trim();
+    const lastname = document.getElementById('empLastNameInput').value.trim();
+    const deptcode = document.getElementById('empDeptInput').value.trim().toUpperCase();
+    const jobcode = document.getElementById('empJobInput').value.trim().toUpperCase();
+    const gender = document.getElementById('empGenderInput').value;
+    const birthdate = document.getElementById('empBirthDateInput').value || null;
+    const hiredate = document.getElementById('empHireDateInput').value || null;
+
+    if (!empno || !firstname || !lastname || !jobcode || !deptcode) {
+        errEl.innerText = 'Employee number, name, job, and department are required.';
+        return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.innerText = 'Saving...';
+
+    try {
+        const res = await fetch('/api/admin/employees', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+                empno,
+                firstname,
+                lastname,
+                deptcode,
+                jobcode,
+                gender,
+                birthdate,
+                hiredate
+            })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            errEl.innerText = data.error || 'Failed to save employee.';
+            return;
+        }
+
+        closeEmployeeModal();
+        await fetchAllHRData();
+        await AppDialog.alert(`Employee "${empno}" created.`, 'Success');
+    } catch (error) {
+        console.error('Error creating employee:', error);
+        errEl.innerText = error.message || 'Network error while saving employee.';
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerText = 'Save Employee';
+    }
 }
 
 function openEditJobModal(jobcode) {
