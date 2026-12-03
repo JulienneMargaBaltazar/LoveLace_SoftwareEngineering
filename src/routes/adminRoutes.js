@@ -1412,23 +1412,262 @@ router.delete('/product/:prodcode/prices/:effdate', requireAuth, requireModuleRi
 });
 
 // ---------------------------------------------------------
-// HUMAN RESOURCES ROUTES
+// HUMAN RESOURCES ROUTES (Direct `employee` Table)
 // ---------------------------------------------------------
 
-router.get('/employees', requireAuth, async (req, res) => {
+const MAX_EMPLOYEE_PAGE_SIZE = 500;
+const DEFAULT_EMPLOYEE_PAGE_SIZE = 500;
+const ALLOWED_GENDERS = new Set(['M', 'F']);
+
+function normalizeEmpNo(val) {
+    return String(val ?? '').trim().toUpperCase();
+}
+
+function normalizeDeptCode(val) {
+    return String(val ?? '').trim().toUpperCase();
+}
+
+function normalizeEmpName(val) {
+    return String(val ?? '').trim().replace(/\s+/g, ' ');
+}
+
+function parseEmployeeNames(body) {
+    let firstname = normalizeEmpName(body.firstname ?? body.first_name);
+    let lastname = normalizeEmpName(body.lastname ?? body.last_name);
+
+    if ((!firstname || !lastname) && body.empname) {
+        const parts = normalizeEmpName(body.empname).split(' ');
+        if (parts.length >= 2) {
+            firstname = firstname || parts[0];
+            lastname = lastname || parts.slice(1).join(' ');
+        }
+    }
+    return { firstname, lastname };
+}
+
+function normalizeGender(val) {
+    if (val === undefined || val === null || String(val).trim() === '') return null;
+    const cleaned = String(val).trim().toUpperCase();
+    return ALLOWED_GENDERS.has(cleaned) ? cleaned : null;
+}
+
+async function getEmployeeActionRights(req) {
+    const roleId = Number(req.session?.roleId || 0);
+    if (roleId === 1 || roleId === 2) {
+        return {
+            canViewJobHistory: true,
+            canEditEmployee: true,
+            canDeleteEmployee: true
+        };
+    }
+
+    const actorUserId = req.session?.userId ?? req.session?.user_id ?? req.user?.id ?? null;
+    if (!actorUserId) {
+        return {
+            canViewJobHistory: false,
+            canEditEmployee: false,
+            canDeleteEmployee: false
+        };
+    }
+
     try {
         const { data, error } = await supabase
+            .from('user_rights')
+            .select('action_key')
+            .eq('user_id', actorUserId)
+            .eq('module_name', 'human-resources')
+            .in('action_key', ['view-job-history', 'edit-employee', 'delete-employee'])
+            .eq('is_allowed', true)
+            .eq('is_deleted', false);
+
+        if (error) {
+            console.warn('Warning checking user_rights for employees:', error.message);
+            return {
+                canViewJobHistory: false,
+                canEditEmployee: false,
+                canDeleteEmployee: false
+            };
+        }
+
+        const granted = new Set((data || []).map(r => r.action_key));
+        return {
+            canViewJobHistory: granted.has('view-job-history'),
+            canEditEmployee: granted.has('edit-employee'),
+            canDeleteEmployee: granted.has('delete-employee')
+        };
+    } catch (err) {
+        console.warn('Warning checking employee rights:', err.message);
+        return {
+            canViewJobHistory: false,
+            canEditEmployee: false,
+            canDeleteEmployee: false
+        };
+    }
+}
+
+function buildEmployeeActions(isArchived, rights) {
+    return {
+        history: Boolean(rights.canViewJobHistory),
+        edit: !isArchived && Boolean(rights.canEditEmployee),
+        delete: !isArchived && Boolean(rights.canDeleteEmployee)
+    };
+}
+
+function formatEmployeeStatus(row) {
+    if (Boolean(row.is_deleted)) return 'Archived';
+    if (row.sepdate) return 'Separated';
+    return 'Active';
+}
+
+// 1. View & search employees directly from `employee`
+router.get('/employees', requireAuth, async (req, res) => {
+    try {
+        const search = String(req.query.search ?? req.query.q ?? '').trim();
+
+        const rawDept = String(req.query.department ?? req.query.deptcode ?? '').trim();
+        const rawJob = String(req.query.job ?? req.query.jobcode ?? '').trim();
+        const deptFilter = rawDept && !['all', 'undefined', 'null'].includes(rawDept.toLowerCase())
+            ? normalizeDeptCode(rawDept)
+            : '';
+        const jobFilter = rawJob && !['all', 'undefined', 'null'].includes(rawJob.toLowerCase())
+            ? normalizeJobCode(rawJob)
+            : '';
+
+        const statusParam = String(req.query.status ?? 'active').trim().toLowerCase();
+
+        const parsedPage = Number.parseInt(req.query.page, 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+        const parsedPageSize = Number.parseInt(req.query.pageSize, 10);
+        const pageSize = Number.isFinite(parsedPageSize) && parsedPageSize > 0
+            ? Math.min(parsedPageSize, MAX_EMPLOYEE_PAGE_SIZE)
+            : DEFAULT_EMPLOYEE_PAGE_SIZE;
+
+        const rights = await getEmployeeActionRights(req);
+
+        let query = supabase
             .from('employee')
-            .select('empno, firstname, lastname, jobcode, deptcode, gender, birthdate, hiredate, sepdate')
-            .eq('is_deleted', false)
+            .select(
+                'empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted',
+                { count: 'exact' }
+            )
             .order('empno');
-        if (error) throw error;
+
+        if (statusParam === 'active') {
+            query = query.or('is_deleted.eq.false,is_deleted.is.null').is('sepdate', null);
+        } else if (statusParam === 'separated') {
+            query = query.or('is_deleted.eq.false,is_deleted.is.null').not('sepdate', 'is', null);
+        } else if (statusParam === 'archived' || statusParam === 'deleted') {
+            query = query.eq('is_deleted', true);
+        } else if (statusParam === 'inactive') {
+            query = query.or('is_deleted.eq.true,sepdate.not.is.null');
+        } else if (statusParam !== 'all') {
+            query = query.or('is_deleted.eq.false,is_deleted.is.null');
+        }
+
+        if (search && !['undefined', 'null'].includes(search.toLowerCase())) {
+            const escaped = escapeLikePattern(search);
+            query = query.or(
+                `empno.ilike.%${escaped}%,firstname.ilike.%${escaped}%,lastname.ilike.%${escaped}%`
+            );
+        }
+
+        const [empRes, deptRes, jobRes] = await Promise.all([
+            query,
+            supabase.from('department').select('deptcode, deptname'),
+            supabase.from('job').select('jobcode, jobdesc')
+        ]);
+
+        if (empRes.error) throw empRes.error;
+        if (deptRes.error) throw deptRes.error;
+        if (jobRes.error) throw jobRes.error;
+
+        const deptMap = new Map((deptRes.data || []).map(d => [normalizeDeptCode(d.deptcode), d.deptname]));
+        const jobMap = new Map((jobRes.data || []).map(j => [normalizeJobCode(j.jobcode), j.jobdesc]));
+
+        const allRows = empRes.data || [];
+        const latestAssignmentByEmp = new Map();
+
+        if (allRows.length > 0) {
+            const empNos = allRows.map(r => r.empno);
+            const { data: histRows, error: histErr } = await supabase
+                .from('job_history')
+                .select('empno, deptcode, jobcode, salary, effdate')
+                .in('empno', empNos)
+                .order('effdate', { ascending: false });
+
+            if (!histErr && histRows) {
+                for (const h of histRows) {
+                    if (!latestAssignmentByEmp.has(h.empno)) {
+                        latestAssignmentByEmp.set(h.empno, h);
+                    }
+                }
+            }
+        }
+
+        let mappedEmployees = allRows.map(employee => {
+            const fullName = `${employee.firstname || ''} ${employee.lastname || ''}`.trim();
+            const isArchived = Boolean(employee.is_deleted);
+            const latest = latestAssignmentByEmp.get(employee.empno) || {};
+            const deptCode = employee.deptcode || latest.deptcode || null;
+            const jobCode = employee.jobcode || latest.jobcode || null;
+            const deptName = deptCode ? (deptMap.get(normalizeDeptCode(deptCode)) || null) : null;
+            const jobTitle = jobCode ? (jobMap.get(normalizeJobCode(jobCode)) || null) : null;
+
+            const item = {
+                empno: employee.empno,
+                firstname: employee.firstname,
+                lastname: employee.lastname,
+                empname: fullName,
+                deptcode: deptCode,
+                deptname: deptName,
+                department: deptName || deptCode || 'Unassigned',
+                jobcode: jobCode,
+                jobtitle: jobTitle,
+                job_title: jobTitle || jobCode || 'Unassigned',
+                gender: employee.gender,
+                birthdate: employee.birthdate,
+                hiredate: employee.hiredate,
+                sepdate: employee.sepdate,
+                is_deleted: isArchived,
+                status: formatEmployeeStatus(employee),
+                actions: buildEmployeeActions(isArchived, rights)
+            };
+
+            if (rights.canViewJobHistory) {
+                item.salary = latest.salary ?? null;
+            }
+
+            return item;
+        });
+
+        if (deptFilter) {
+            mappedEmployees = mappedEmployees.filter(
+                e => normalizeDeptCode(e.deptcode) === deptFilter
+            );
+        }
+        if (jobFilter) {
+            mappedEmployees = mappedEmployees.filter(
+                e => normalizeJobCode(e.jobcode) === jobFilter
+            );
+        }
+
+        const totalCount = mappedEmployees.length;
+        const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / pageSize);
+        const from = (page - 1) * pageSize;
+        const employees = mappedEmployees.slice(from, from + pageSize);
 
         res.json({
-            employees: (data || []).map(employee => ({
-                ...employee,
-                empname: `${employee.firstname || ''} ${employee.lastname || ''}`.trim()
-            }))
+            employees,
+            canViewSalary: rights.canViewJobHistory,
+            pagination: {
+                page,
+                pageSize,
+                totalCount,
+                totalPages,
+                hasNextPage: page < totalPages,
+                hasPrevPage: page > 1
+            }
         });
     } catch (err) {
         console.error('Error fetching employees:', err.message);
@@ -1436,353 +1675,338 @@ router.get('/employees', requireAuth, async (req, res) => {
     }
 });
 
+// 2. Create employee (409 on duplicate empno or active full name)
 router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), async (req, res) => {
-    const { empno, empname, jobcode, deptcode } = req.body;
-    const [firstname, ...lastParts] = String(empname || '').trim().split(/\s+/);
-    const lastname = lastParts.join(' ');
+    const empno = normalizeEmpNo(req.body.empno ?? req.body.emp_no);
+    const { firstname, lastname } = parseEmployeeNames(req.body);
+    const jobcode = normalizeJobCode(req.body.jobcode ?? req.body.job_code);
+    const deptcode = normalizeDeptCode(req.body.deptcode ?? req.body.dept_code);
+    const gender = normalizeGender(req.body.gender);
+    const birthdate = req.body.birthdate ? normalizeIsoDate(req.body.birthdate) : null;
+    const hiredate = req.body.hiredate ? normalizeIsoDate(req.body.hiredate) : todayIsoDate();
 
-    if (!empno?.trim() || !firstname || !lastname || !jobcode?.trim() || !deptcode?.trim()) {
+    if (!empno || !firstname || !lastname || !jobcode || !deptcode) {
         return res.status(400).json({ error: 'Employee number, name, job, and department are required.' });
+    }
+    if (req.body.gender && !gender) {
+        return res.status(400).json({ error: 'Gender must be "M" or "F".' });
+    }
+    if (req.body.birthdate && !birthdate) {
+        return res.status(400).json({ error: 'Birth date must be a valid YYYY-MM-DD date.' });
+    }
+    if (!hiredate) {
+        return res.status(400).json({ error: 'Hire date must be a valid YYYY-MM-DD date.' });
     }
 
     try {
-        const { error } = await supabase.from('employee').insert({
-            empno: empno.trim(),
+        const [deptRes, jobRes, existingRes, rights] = await Promise.all([
+            supabase
+                .from('department')
+                .select('deptcode, is_deleted')
+                .eq('deptcode', deptcode)
+                .maybeSingle(),
+            supabase
+                .from('job')
+                .select('jobcode, is_deleted')
+                .eq('jobcode', jobcode)
+                .maybeSingle(),
+            supabase
+                .from('employee')
+                .select('empno, firstname, lastname, is_deleted'),
+            getEmployeeActionRights(req)
+        ]);
+
+        if (deptRes.error) throw deptRes.error;
+        if (jobRes.error) throw jobRes.error;
+        if (existingRes.error) throw existingRes.error;
+
+        if (!deptRes.data || Boolean(deptRes.data.is_deleted)) {
+            return res.status(400).json({ error: `Department "${deptcode}" does not exist or is archived.` });
+        }
+        if (!jobRes.data || Boolean(jobRes.data.is_deleted)) {
+            return res.status(400).json({ error: `Job "${jobcode}" does not exist or is archived.` });
+        }
+
+        const existingRows = existingRes.data || [];
+        const activeRows = existingRows.filter(e => !Boolean(e.is_deleted));
+        const fullNameLower = `${firstname} ${lastname}`.toLowerCase();
+
+        const duplicate = activeRows.find(
+            e =>
+                normalizeEmpNo(e.empno) === empno ||
+                `${normalizeEmpName(e.firstname)} ${normalizeEmpName(e.lastname)}`.toLowerCase() === fullNameLower
+        );
+
+        if (duplicate) {
+            const codeMatches = normalizeEmpNo(duplicate.empno) === empno;
+            return res.status(409).json({
+                error: codeMatches
+                    ? `Employee number "${empno}" already exists.`
+                    : `Employee "${firstname} ${lastname}" already exists.`
+            });
+        }
+
+        const softDeletedMatch = existingRows.find(
+            e => Boolean(e.is_deleted) && normalizeEmpNo(e.empno) === empno
+        );
+
+        const payload = {
+            empno,
             firstname,
             lastname,
-            jobcode: jobcode.trim(),
-            deptcode: deptcode.trim(),
+            jobcode,
+            deptcode,
+            gender,
+            birthdate,
+            hiredate,
+            sepdate: null,
             is_deleted: false
+        };
+
+        const writeQuery = softDeletedMatch
+            ? supabase.from('employee').update(payload).eq('empno', softDeletedMatch.empno)
+            : supabase.from('employee').insert(payload);
+
+        const { data, error } = await writeQuery
+            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
+            .single();
+
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'Duplicate employee number or name.' });
+            }
+            throw error;
+        }
+
+        const fullName = `${data.firstname} ${data.lastname}`.trim();
+        res.status(201).json({
+            success: true,
+            employee: {
+                ...data,
+                empname: fullName,
+                is_deleted: false,
+                status: formatEmployeeStatus(data),
+                stamp: data.stamp ?? null,
+                actions: buildEmployeeActions(false, rights)
+            },
+            message: 'Employee created successfully.'
         });
-        if (error) throw error;
-        res.status(201).json({ success: true, message: 'Employee created successfully.' });
     } catch (err) {
         console.error('Error creating employee:', err.message);
         res.status(500).json({ error: 'Failed to create employee record.' });
     }
 });
 
-router.put('/employees/:empno', requireAuth, requireEmployeeRight('edit-employee'), async (req, res) => {
-    const { empname, jobcode, deptcode } = req.body;
-    const [firstname, ...lastParts] = String(empname || '').trim().split(/\s+/);
-    const lastname = lastParts.join(' ');
+// 3. Edit employee (supports PUT and PATCH; 409 on duplicate empno or name)
+const handleUpdateEmployee = async (req, res) => {
+    const targetEmpNo = normalizeEmpNo(req.params.empno);
+    const empno = normalizeEmpNo(req.body.empno ?? req.body.emp_no ?? targetEmpNo);
+    const { firstname, lastname } = parseEmployeeNames(req.body);
+    const jobcode = normalizeJobCode(req.body.jobcode ?? req.body.job_code);
+    const deptcode = normalizeDeptCode(req.body.deptcode ?? req.body.dept_code);
 
-    if (!firstname || !lastname || !jobcode?.trim() || !deptcode?.trim()) {
+    if (!targetEmpNo || !empno || !firstname || !lastname || !jobcode || !deptcode) {
         return res.status(400).json({ error: 'Employee name, job, and department are required.' });
     }
 
+    const updatePayload = {
+        empno,
+        firstname,
+        lastname,
+        jobcode,
+        deptcode
+    };
+
+    if (req.body.gender !== undefined) {
+        const gender = normalizeGender(req.body.gender);
+        if (req.body.gender !== null && req.body.gender !== '' && !gender) {
+            return res.status(400).json({ error: 'Gender must be "M" or "F".' });
+        }
+        updatePayload.gender = gender;
+    }
+
+    if (req.body.birthdate !== undefined) {
+        if (req.body.birthdate === null || req.body.birthdate === '') {
+            updatePayload.birthdate = null;
+        } else {
+            const birthdate = normalizeIsoDate(req.body.birthdate);
+            if (!birthdate) {
+                return res.status(400).json({ error: 'Birth date must be a valid YYYY-MM-DD date.' });
+            }
+            updatePayload.birthdate = birthdate;
+        }
+    }
+
+    if (req.body.hiredate !== undefined) {
+        const hiredate = normalizeIsoDate(req.body.hiredate);
+        if (!hiredate) {
+            return res.status(400).json({ error: 'Hire date must be a valid YYYY-MM-DD date.' });
+        }
+        updatePayload.hiredate = hiredate;
+    }
+
+    if (req.body.sepdate !== undefined) {
+        if (req.body.sepdate === null || req.body.sepdate === '') {
+            updatePayload.sepdate = null;
+        } else {
+            const sepdate = normalizeIsoDate(req.body.sepdate);
+            if (!sepdate) {
+                return res.status(400).json({ error: 'Separation date must be a valid YYYY-MM-DD date.' });
+            }
+            updatePayload.sepdate = sepdate;
+        }
+    }
+
     try {
+        const [deptRes, jobRes, activeEmpsRes, rights] = await Promise.all([
+            supabase
+                .from('department')
+                .select('deptcode, is_deleted')
+                .eq('deptcode', deptcode)
+                .maybeSingle(),
+            supabase
+                .from('job')
+                .select('jobcode, is_deleted')
+                .eq('jobcode', jobcode)
+                .maybeSingle(),
+            supabase
+                .from('employee')
+                .select('empno, firstname, lastname, is_deleted')
+                .or('is_deleted.eq.false,is_deleted.is.null'),
+            getEmployeeActionRights(req)
+        ]);
+
+        if (deptRes.error) throw deptRes.error;
+        if (jobRes.error) throw jobRes.error;
+        if (activeEmpsRes.error) throw activeEmpsRes.error;
+
+        if (!deptRes.data || Boolean(deptRes.data.is_deleted)) {
+            return res.status(400).json({ error: `Department "${deptcode}" does not exist or is archived.` });
+        }
+        if (!jobRes.data || Boolean(jobRes.data.is_deleted)) {
+            return res.status(400).json({ error: `Job "${jobcode}" does not exist or is archived.` });
+        }
+
+        const activeRows = activeEmpsRes.data || [];
+        const current = activeRows.find(e => normalizeEmpNo(e.empno) === targetEmpNo);
+        if (!current) {
+            return res.status(404).json({ error: 'Employee not found.' });
+        }
+
+        const fullNameLower = `${firstname} ${lastname}`.toLowerCase();
+        const duplicate = activeRows.find(e => {
+            const rowNo = normalizeEmpNo(e.empno);
+            if (rowNo === targetEmpNo) return false;
+            return (
+                rowNo === empno ||
+                `${normalizeEmpName(e.firstname)} ${normalizeEmpName(e.lastname)}`.toLowerCase() === fullNameLower
+            );
+        });
+
+        if (duplicate) {
+            const codeMatches = normalizeEmpNo(duplicate.empno) === empno;
+            return res.status(409).json({
+                error: codeMatches
+                    ? `Employee number "${empno}" already exists.`
+                    : `Employee "${firstname} ${lastname}" already exists.`
+            });
+        }
+
         const { data, error } = await supabase
             .from('employee')
-            .update({ firstname, lastname, jobcode: jobcode.trim(), deptcode: deptcode.trim() })
-            .eq('empno', req.params.empno)
-            .eq('is_deleted', false)
-            .select('empno')
-            .maybeSingle();
-        if (error) throw error;
-        if (!data) return res.status(404).json({ error: 'Employee not found.' });
-        res.json({ success: true, message: 'Employee updated successfully.' });
+            .update(updatePayload)
+            .eq('empno', current.empno)
+            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
+            .single();
+
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'Duplicate employee number or name.' });
+            }
+            throw error;
+        }
+
+        const fullName = `${data.firstname} ${data.lastname}`.trim();
+        const isArchived = Boolean(data.is_deleted);
+        res.json({
+            success: true,
+            employee: {
+                ...data,
+                empname: fullName,
+                is_deleted: isArchived,
+                status: formatEmployeeStatus(data),
+                stamp: data.stamp ?? null,
+                actions: buildEmployeeActions(isArchived, rights)
+            },
+            message: 'Employee updated successfully.'
+        });
     } catch (err) {
         console.error('Error updating employee:', err.message);
         res.status(500).json({ error: 'Failed to update employee record.' });
     }
-});
+};
 
+router.put('/employees/:empno', requireAuth, requireEmployeeRight('edit-employee'), handleUpdateEmployee);
+router.patch('/employees/:empno', requireAuth, requireEmployeeRight('edit-employee'), handleUpdateEmployee);
+
+// 4. Soft-delete employee (blocks if active sales transactions exist)
 router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-employee'), async (req, res) => {
+    const targetEmpNo = normalizeEmpNo(req.params.empno);
+
     try {
+        const { data: empRow, error: fetchErr } = await supabase
+            .from('employee')
+            .select('empno, firstname, lastname, is_deleted')
+            .eq('empno', targetEmpNo)
+            .maybeSingle();
+
+        if (fetchErr) throw fetchErr;
+        if (!empRow || Boolean(empRow.is_deleted)) {
+            return res.status(404).json({ error: 'Employee not found.' });
+        }
+
+        const { count: activeSalesCount, error: salesErr } = await supabase
+            .from('sales')
+            .select('transno', { count: 'exact', head: true })
+            .eq('empno', empRow.empno)
+            .or('is_deleted.eq.false,is_deleted.is.null');
+
+        if (salesErr && salesErr.code !== '42P01') throw salesErr;
+
+        if ((activeSalesCount || 0) > 0) {
+            const fullName = `${empRow.firstname} ${empRow.lastname}`.trim();
+            return res.status(409).json({
+                error: `Cannot delete employee "${fullName}" because they have ${activeSalesCount} active sale transaction${activeSalesCount === 1 ? '' : 's'}. Reassign or close those records first.`
+            });
+        }
+
         const { data, error } = await supabase
             .from('employee')
             .update({ is_deleted: true })
-            .eq('empno', req.params.empno)
-            .eq('is_deleted', false)
-            .select('empno')
-            .maybeSingle();
+            .eq('empno', empRow.empno)
+            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
+            .single();
+
         if (error) throw error;
-        if (!data) return res.status(404).json({ error: 'Employee not found.' });
-        res.json({ success: true, message: 'Employee deleted successfully.' });
+
+        const rights = await getEmployeeActionRights(req);
+        res.json({
+            success: true,
+            employee: {
+                ...data,
+                empname: `${data.firstname} ${data.lastname}`.trim(),
+                is_deleted: true,
+                status: 'Archived',
+                stamp: data.stamp ?? null,
+                actions: buildEmployeeActions(true, rights)
+            },
+            message: 'Employee deleted successfully.'
+        });
     } catch (err) {
         console.error('Error deleting employee:', err.message);
         res.status(500).json({ error: 'Failed to delete employee record.' });
     }
 });
-// ---------------------------------------------------------
-// DEPARTMENT ROUTES (Columns: deptcode, deptname, is_deleted)
-// ---------------------------------------------------------
-
-function normalizeDeptCode(val) {
-    return String(val ?? '').trim().toUpperCase();
-}
-
-function normalizeDeptName(val) {
-    return String(val ?? '').trim().replace(/\s+/g, ' ');
-}
-
-const requireDepartmentRight = action => requireOneOfRights('human-resources', [action]);
-
-// 1. View & search active (non-deleted) departments
-router.get('/departments', requireAuth, async (req, res) => {
-    try {
-        const search = String(req.query.search || '').trim();
-
-        let query = supabase
-            .from('department')
-            .select('deptcode, deptname, is_deleted')
-            .or('is_deleted.eq.false,is_deleted.is.null')
-            .order('deptcode');
-
-        if (search) {
-            const escaped = search.replace(/[%_]/g, '\\$&');
-            query = query.or(`deptcode.ilike.%${escaped}%,deptname.ilike.%${escaped}%`);
-        }
-
-        const { data, error } = await query;
-        if (error) throw error;
-
-        const departments = (data || []).map(d => ({
-            department_id: d.deptcode,
-            dept_code: d.deptcode,
-            deptcode: d.deptcode,
-            name: d.deptname,
-            deptname: d.deptname,
-            status: d.is_deleted ? 'Inactive' : 'Active'
-        }));
-
-        res.json({ departments });
-    } catch (err) {
-        console.error('Error fetching departments:', err.message);
-        res.status(500).json({ error: 'Failed to load department records.' });
-    }
-});
-
-// 2. Create department (409 on duplicate code or name)
-router.post(
-    '/departments',
-    requireAuth,
-    requireDepartmentRight('add-department'),
-    async (req, res) => {
-        const deptcode = normalizeDeptCode(req.body.dept_code ?? req.body.deptcode);
-        const deptname = normalizeDeptName(req.body.deptname ?? req.body.name);
-
-        if (!deptcode || !deptname) {
-            return res.status(400).json({ error: 'Department code and department name are required.' });
-        }
-
-        try {
-            const { data: existingRows, error: lookupError } = await supabase
-                .from('department')
-                .select('deptcode, deptname, is_deleted');
-
-            if (lookupError) throw lookupError;
-
-            const activeRows = (existingRows || []).filter(d => !Boolean(d.is_deleted));
-            const duplicate = activeRows.find(
-                d =>
-                    normalizeDeptCode(d.deptcode) === deptcode ||
-                    normalizeDeptName(d.deptname).toLowerCase() === deptname.toLowerCase()
-            );
-
-            if (duplicate) {
-                const codeMatches = normalizeDeptCode(duplicate.deptcode) === deptcode;
-                return res.status(409).json({
-                    error: codeMatches
-                        ? `Department code "${deptcode}" already exists.`
-                        : `Department name "${deptname}" already exists.`
-                });
-            }
-
-            // Reactivate if a previously soft-deleted row holds the primary key deptcode
-            const softDeletedMatch = (existingRows || []).find(
-                d => Boolean(d.is_deleted) && normalizeDeptCode(d.deptcode) === deptcode
-            );
-
-            const writeQuery = softDeletedMatch
-                ? supabase
-                      .from('department')
-                      .update({ deptname, is_deleted: false })
-                      .eq('deptcode', softDeletedMatch.deptcode)
-                : supabase
-                      .from('department')
-                      .insert({
-                          deptcode,
-                          deptname,
-                          is_deleted: false
-                      });
-
-            const { data, error } = await writeQuery
-                .select('deptcode, deptname, is_deleted')
-                .single();
-
-            if (error) {
-                if (error.code === '23505') {
-                    return res.status(409).json({ error: 'Duplicate department code or name.' });
-                }
-                throw error;
-            }
-
-            res.status(201).json({
-                department: {
-                    ...data,
-                    department_id: data.deptcode,
-                    dept_code: data.deptcode,
-                    name: data.deptname,
-                    status: 'Active'
-                },
-                message: 'Department created successfully.'
-            });
-        } catch (err) {
-            console.error('Error creating department:', err.message);
-            res.status(500).json({ error: 'Failed to create department record.' });
-        }
-    }
-);
-
-// 3. Edit department (supports both PUT and PATCH; 409 on duplicate code or name)
-const handleUpdateDepartment = async (req, res) => {
-    const targetCode = normalizeDeptCode(req.params.id);
-    const deptcode = normalizeDeptCode(req.body.dept_code ?? req.body.deptcode ?? targetCode);
-    const deptname = normalizeDeptName(req.body.deptname ?? req.body.name);
-
-    if (!targetCode || !deptcode || !deptname) {
-        return res.status(400).json({ error: 'Department code and department name are required.' });
-    }
-
-    try {
-        const { data: activeRows, error: fetchErr } = await supabase
-            .from('department')
-            .select('deptcode, deptname, is_deleted')
-            .or('is_deleted.eq.false,is_deleted.is.null');
-
-        if (fetchErr) throw fetchErr;
-
-        const current = (activeRows || []).find(d => normalizeDeptCode(d.deptcode) === targetCode);
-        if (!current) {
-            return res.status(404).json({ error: 'Department not found.' });
-        }
-
-        const duplicate = (activeRows || []).find(d => {
-            const rowCode = normalizeDeptCode(d.deptcode);
-            if (rowCode === targetCode) return false;
-            return (
-                rowCode === deptcode ||
-                normalizeDeptName(d.deptname).toLowerCase() === deptname.toLowerCase()
-            );
-        });
-
-        if (duplicate) {
-            const codeMatches = normalizeDeptCode(duplicate.deptcode) === deptcode;
-            return res.status(409).json({
-                error: codeMatches
-                    ? `Department code "${deptcode}" already exists.`
-                    : `Department name "${deptname}" already exists.`
-            });
-        }
-
-        const { data, error } = await supabase
-            .from('department')
-            .update({ deptcode, deptname })
-            .eq('deptcode', current.deptcode)
-            .select('deptcode, deptname, is_deleted')
-            .single();
-
-        if (error) {
-            if (error.code === '23505') {
-                return res.status(409).json({ error: 'Duplicate department code or name.' });
-            }
-            throw error;
-        }
-
-        res.json({
-            department: {
-                ...data,
-                department_id: data.deptcode,
-                dept_code: data.deptcode,
-                name: data.deptname,
-                status: data.is_deleted ? 'Inactive' : 'Active'
-            },
-            message: 'Department updated successfully.'
-        });
-    } catch (err) {
-        console.error('Error updating department:', err.message);
-        res.status(500).json({ error: 'Failed to update department record.' });
-    }
-};
-
-router.put('/departments/:id', requireAuth, requireDepartmentRight('edit-department'), handleUpdateDepartment);
-router.patch('/departments/:id', requireAuth, requireDepartmentRight('edit-department'), handleUpdateDepartment);
-
-// 4. Soft-delete department (blocks if active employees or current job assignments exist)
-router.delete(
-    '/departments/:id',
-    requireAuth,
-    requireDepartmentRight('delete-department'),
-    async (req, res) => {
-        const targetCode = normalizeDeptCode(req.params.id);
-
-        try {
-            const { data: deptRow, error: fetchErr } = await supabase
-                .from('department')
-                .select('deptcode, deptname, is_deleted')
-                .eq('deptcode', targetCode)
-                .maybeSingle();
-
-            if (fetchErr) throw fetchErr;
-            if (!deptRow || Boolean(deptRow.is_deleted)) {
-                return res.status(404).json({ error: 'Department not found.' });
-            }
-
-            // Check 1: Active employees assigned to this department
-            const { count: activeEmpCount, error: empErr } = await supabase
-                .from('employee')
-                .select('empno', { count: 'exact', head: true })
-                .eq('deptcode', deptRow.deptcode)
-                .or('is_deleted.eq.false,is_deleted.is.null')
-                .is('sepdate', null);
-
-            if (empErr) throw empErr;
-
-            // Check 2: Current job assignments (enddate is NULL or in the future)
-            const todayIso = new Date().toISOString().slice(0, 10);
-            const { count: currentJobCount, error: jobHistErr } = await supabase
-                .from('job_history')
-                .select('*', { count: 'exact', head: true })
-                .eq('deptcode', deptRow.deptcode)
-                .or(`enddate.is.null,enddate.gte.${todayIso}`);
-
-            if (jobHistErr) throw jobHistErr;
-
-            if ((activeEmpCount || 0) > 0 || (currentJobCount || 0) > 0) {
-                const blockers = [];
-                if (activeEmpCount > 0) {
-                    blockers.push(`${activeEmpCount} active employee${activeEmpCount === 1 ? '' : 's'}`);
-                }
-                if (currentJobCount > 0) {
-                    blockers.push(`${currentJobCount} current job assignment${currentJobCount === 1 ? '' : 's'}`);
-                }
-                return res.status(409).json({
-                    error: `Cannot delete department "${deptRow.deptname}" because it has ${blockers.join(' and ')}. Reassign or close those records first.`
-                });
-            }
-
-            const { data, error } = await supabase
-                .from('department')
-                .update({ is_deleted: true })
-                .eq('deptcode', deptRow.deptcode)
-                .select('deptcode, deptname, is_deleted')
-                .single();
-
-            if (error) throw error;
-
-            res.json({
-                department: data,
-                message: 'Department deleted successfully.'
-            });
-        } catch (err) {
-            console.error('Error soft-deleting department:', err.message);
-            res.status(500).json({ error: 'Failed to delete department record.' });
-        }
-    }
-);
-
 // ---------------------------------------------------------
 // JOB DEFINITION ROUTES (Columns: jobcode, jobdesc, is_deleted, [optional: grade/description])
 // ---------------------------------------------------------
