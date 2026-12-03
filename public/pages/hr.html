@@ -363,7 +363,7 @@ async function fetchAllHRData() {
 
     try {
         const [empRes, jobRes, deptRes] = await Promise.all([
-            fetch('/api/admin/employees', { credentials: 'include' }),
+            fetch('/api/admin/employees?status=all&pageSize=500', { credentials: 'include' }),
             fetch('/api/admin/jobs?include_archived=true', { credentials: 'include' }),
             fetch('/api/admin/departments', { credentials: 'include' })
         ]);
@@ -371,6 +371,9 @@ async function fetchAllHRData() {
         if (empRes.ok) {
             const data = await empRes.json();
             employeesData = data.employees || data.data || [];
+        } else if (currentSegment === 'employees') {
+            const errData = await empRes.json().catch(() => ({}));
+            errorContainer.innerText = errData.error || 'Failed to load employees.';
         }
         if (jobRes.ok) {
             const data = await jobRes.json();
@@ -477,19 +480,20 @@ function renderEmployeesTable(query) {
     });
 
     if (currentSubTab === 'active') {
-        filtered = filtered.filter(emp => !emp.sepdate && !emp.is_deleted && emp.status !== 'Inactive');
+        filtered = filtered.filter(emp => !emp.sepdate && !emp.is_deleted && emp.status !== 'Inactive' && emp.status !== 'Archived' && emp.status !== 'Separated');
     } else if (currentSubTab === 'inactive') {
-        filtered = filtered.filter(emp => emp.sepdate || emp.is_deleted || emp.status === 'Inactive');
+        filtered = filtered.filter(emp => Boolean(emp.sepdate) || Boolean(emp.is_deleted) || emp.status === 'Inactive' || emp.status === 'Archived' || emp.status === 'Separated');
     }
 
     if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-gray-400">No employee records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-gray-400">No employee records found.</td></tr>';
         updateHRRowCount(0);
         return;
     }
 
     tbody.innerHTML = filtered.map(emp => {
-        const isInactive = Boolean(emp.sepdate || emp.is_deleted || emp.status === 'Inactive');
+        const isInactive = Boolean(emp.sepdate || emp.is_deleted || emp.status === 'Inactive' || emp.status === 'Archived' || emp.status === 'Separated');
+        const statusLabel = emp.status || (emp.is_deleted ? 'Archived' : emp.sepdate ? 'Separated' : 'Active');
         const empNo = emp.empno || emp.id || '';
         const firstName = emp.firstname || emp.first_name || '—';
         const lastName = emp.lastname || emp.last_name || '—';
@@ -504,7 +508,7 @@ function renderEmployeesTable(query) {
                 <td class="py-4 px-6 text-gray-600 font-mono text-xs">${emp.sepdate || emp.sep_date ? escapeHtml(emp.sepdate || emp.sep_date) : '—'}</td>
                 <td class="py-4 px-6">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
-                        <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${isInactive ? 'Inactive' : 'Active'}
+                        <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(statusLabel)}
                     </span>
                 </td>
                 <td class="py-4 px-6 text-right">
