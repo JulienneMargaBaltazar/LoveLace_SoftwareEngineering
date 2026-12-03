@@ -71,3 +71,6 @@ To protect target branches and verify codebase consistency, the team follows str
 2. **Pull Request Validation:** Every PR description must clear functional criteria, document testing steps, track the specific **Task ID**, and link the open GitHub issue number.
 3. **Peer Review Mandate:** Assign at least one teammate for review before requesting integration. 
 4. **Project Status Sync:** Upon receiving approval and merging code, immediately update the corresponding spreadsheet status to **Merged**.
+
+## Database Backup and Restore
+See [docs/DB_BACKUP_RESTORE.md](docs/DB_BACKUP_RESTORE.md) for the cross-platform scripts (`npm run db:backup`, `npm run db:restore`, `npm run db:verify`). No Docker required.
