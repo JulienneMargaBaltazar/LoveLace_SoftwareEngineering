@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node --env-file=.env index.js",
     "test": "echo \"Error: no test specified\" && exit 1",
-    "db:migrate": "node scripts/migrate.cjs"
+    "db:migrate": "node scripts/migrate.cjs",
+    "db:backup": "node scripts/db_backup.cjs",
+    "db:restore": "node scripts/db_restore.cjs",
+    "db:verify": "node scripts/db_verify.cjs"
   },
   "repository": {
     "type": "git",
