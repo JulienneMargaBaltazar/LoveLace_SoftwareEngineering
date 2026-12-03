@@ -1419,7 +1419,7 @@ router.get('/employees', requireAuth, async (req, res) => {
     try {
         const { data, error } = await supabase
             .from('employee')
-            .select('empno, firstname, lastname, jobcode, deptcode, gender, hiredate, sepdate')
+            .select('empno, firstname, lastname, jobcode, deptcode, gender, birthdate, hiredate, sepdate')
             .eq('is_deleted', false)
             .order('empno');
         if (error) throw error;
@@ -1505,6 +1505,283 @@ router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-emp
         res.status(500).json({ error: 'Failed to delete employee record.' });
     }
 });
+// ---------------------------------------------------------
+// DEPARTMENT ROUTES (Columns: deptcode, deptname, is_deleted)
+// ---------------------------------------------------------
+
+function normalizeDeptCode(val) {
+    return String(val ?? '').trim().toUpperCase();
+}
+
+function normalizeDeptName(val) {
+    return String(val ?? '').trim().replace(/\s+/g, ' ');
+}
+
+const requireDepartmentRight = action => requireOneOfRights('human-resources', [action]);
+
+// 1. View & search active (non-deleted) departments
+router.get('/departments', requireAuth, async (req, res) => {
+    try {
+        const search = String(req.query.search || '').trim();
+
+        let query = supabase
+            .from('department')
+            .select('deptcode, deptname, is_deleted')
+            .or('is_deleted.eq.false,is_deleted.is.null')
+            .order('deptcode');
+
+        if (search) {
+            const escaped = search.replace(/[%_]/g, '\\$&');
+            query = query.or(`deptcode.ilike.%${escaped}%,deptname.ilike.%${escaped}%`);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        const departments = (data || []).map(d => ({
+            department_id: d.deptcode,
+            dept_code: d.deptcode,
+            deptcode: d.deptcode,
+            name: d.deptname,
+            deptname: d.deptname,
+            status: d.is_deleted ? 'Inactive' : 'Active'
+        }));
+
+        res.json({ departments });
+    } catch (err) {
+        console.error('Error fetching departments:', err.message);
+        res.status(500).json({ error: 'Failed to load department records.' });
+    }
+});
+
+// 2. Create department (409 on duplicate code or name)
+router.post(
+    '/departments',
+    requireAuth,
+    requireDepartmentRight('add-department'),
+    async (req, res) => {
+        const deptcode = normalizeDeptCode(req.body.dept_code ?? req.body.deptcode);
+        const deptname = normalizeDeptName(req.body.deptname ?? req.body.name);
+
+        if (!deptcode || !deptname) {
+            return res.status(400).json({ error: 'Department code and department name are required.' });
+        }
+
+        try {
+            const { data: existingRows, error: lookupError } = await supabase
+                .from('department')
+                .select('deptcode, deptname, is_deleted');
+
+            if (lookupError) throw lookupError;
+
+            const activeRows = (existingRows || []).filter(d => !Boolean(d.is_deleted));
+            const duplicate = activeRows.find(
+                d =>
+                    normalizeDeptCode(d.deptcode) === deptcode ||
+                    normalizeDeptName(d.deptname).toLowerCase() === deptname.toLowerCase()
+            );
+
+            if (duplicate) {
+                const codeMatches = normalizeDeptCode(duplicate.deptcode) === deptcode;
+                return res.status(409).json({
+                    error: codeMatches
+                        ? `Department code "${deptcode}" already exists.`
+                        : `Department name "${deptname}" already exists.`
+                });
+            }
+
+            // Reactivate if a previously soft-deleted row holds the primary key deptcode
+            const softDeletedMatch = (existingRows || []).find(
+                d => Boolean(d.is_deleted) && normalizeDeptCode(d.deptcode) === deptcode
+            );
+
+            const writeQuery = softDeletedMatch
+                ? supabase
+                      .from('department')
+                      .update({ deptname, is_deleted: false })
+                      .eq('deptcode', softDeletedMatch.deptcode)
+                : supabase
+                      .from('department')
+                      .insert({
+                          deptcode,
+                          deptname,
+                          is_deleted: false
+                      });
+
+            const { data, error } = await writeQuery
+                .select('deptcode, deptname, is_deleted')
+                .single();
+
+            if (error) {
+                if (error.code === '23505') {
+                    return res.status(409).json({ error: 'Duplicate department code or name.' });
+                }
+                throw error;
+            }
+
+            res.status(201).json({
+                department: {
+                    ...data,
+                    department_id: data.deptcode,
+                    dept_code: data.deptcode,
+                    name: data.deptname,
+                    status: 'Active'
+                },
+                message: 'Department created successfully.'
+            });
+        } catch (err) {
+            console.error('Error creating department:', err.message);
+            res.status(500).json({ error: 'Failed to create department record.' });
+        }
+    }
+);
+
+// 3. Edit department (supports both PUT and PATCH; 409 on duplicate code or name)
+const handleUpdateDepartment = async (req, res) => {
+    const targetCode = normalizeDeptCode(req.params.id);
+    const deptcode = normalizeDeptCode(req.body.dept_code ?? req.body.deptcode ?? targetCode);
+    const deptname = normalizeDeptName(req.body.deptname ?? req.body.name);
+
+    if (!targetCode || !deptcode || !deptname) {
+        return res.status(400).json({ error: 'Department code and department name are required.' });
+    }
+
+    try {
+        const { data: activeRows, error: fetchErr } = await supabase
+            .from('department')
+            .select('deptcode, deptname, is_deleted')
+            .or('is_deleted.eq.false,is_deleted.is.null');
+
+        if (fetchErr) throw fetchErr;
+
+        const current = (activeRows || []).find(d => normalizeDeptCode(d.deptcode) === targetCode);
+        if (!current) {
+            return res.status(404).json({ error: 'Department not found.' });
+        }
+
+        const duplicate = (activeRows || []).find(d => {
+            const rowCode = normalizeDeptCode(d.deptcode);
+            if (rowCode === targetCode) return false;
+            return (
+                rowCode === deptcode ||
+                normalizeDeptName(d.deptname).toLowerCase() === deptname.toLowerCase()
+            );
+        });
+
+        if (duplicate) {
+            const codeMatches = normalizeDeptCode(duplicate.deptcode) === deptcode;
+            return res.status(409).json({
+                error: codeMatches
+                    ? `Department code "${deptcode}" already exists.`
+                    : `Department name "${deptname}" already exists.`
+            });
+        }
+
+        const { data, error } = await supabase
+            .from('department')
+            .update({ deptcode, deptname })
+            .eq('deptcode', current.deptcode)
+            .select('deptcode, deptname, is_deleted')
+            .single();
+
+        if (error) {
+            if (error.code === '23505') {
+                return res.status(409).json({ error: 'Duplicate department code or name.' });
+            }
+            throw error;
+        }
+
+        res.json({
+            department: {
+                ...data,
+                department_id: data.deptcode,
+                dept_code: data.deptcode,
+                name: data.deptname,
+                status: data.is_deleted ? 'Inactive' : 'Active'
+            },
+            message: 'Department updated successfully.'
+        });
+    } catch (err) {
+        console.error('Error updating department:', err.message);
+        res.status(500).json({ error: 'Failed to update department record.' });
+    }
+};
+
+router.put('/departments/:id', requireAuth, requireDepartmentRight('edit-department'), handleUpdateDepartment);
+router.patch('/departments/:id', requireAuth, requireDepartmentRight('edit-department'), handleUpdateDepartment);
+
+// 4. Soft-delete department (blocks if active employees or current job assignments exist)
+router.delete(
+    '/departments/:id',
+    requireAuth,
+    requireDepartmentRight('delete-department'),
+    async (req, res) => {
+        const targetCode = normalizeDeptCode(req.params.id);
+
+        try {
+            const { data: deptRow, error: fetchErr } = await supabase
+                .from('department')
+                .select('deptcode, deptname, is_deleted')
+                .eq('deptcode', targetCode)
+                .maybeSingle();
+
+            if (fetchErr) throw fetchErr;
+            if (!deptRow || Boolean(deptRow.is_deleted)) {
+                return res.status(404).json({ error: 'Department not found.' });
+            }
+
+            // Check 1: Active employees assigned to this department
+            const { count: activeEmpCount, error: empErr } = await supabase
+                .from('employee')
+                .select('empno', { count: 'exact', head: true })
+                .eq('deptcode', deptRow.deptcode)
+                .or('is_deleted.eq.false,is_deleted.is.null')
+                .is('sepdate', null);
+
+            if (empErr) throw empErr;
+
+            // Check 2: Current job assignments (enddate is NULL or in the future)
+            const todayIso = new Date().toISOString().slice(0, 10);
+            const { count: currentJobCount, error: jobHistErr } = await supabase
+                .from('job_history')
+                .select('*', { count: 'exact', head: true })
+                .eq('deptcode', deptRow.deptcode)
+                .or(`enddate.is.null,enddate.gte.${todayIso}`);
+
+            if (jobHistErr) throw jobHistErr;
+
+            if ((activeEmpCount || 0) > 0 || (currentJobCount || 0) > 0) {
+                const blockers = [];
+                if (activeEmpCount > 0) {
+                    blockers.push(`${activeEmpCount} active employee${activeEmpCount === 1 ? '' : 's'}`);
+                }
+                if (currentJobCount > 0) {
+                    blockers.push(`${currentJobCount} current job assignment${currentJobCount === 1 ? '' : 's'}`);
+                }
+                return res.status(409).json({
+                    error: `Cannot delete department "${deptRow.deptname}" because it has ${blockers.join(' and ')}. Reassign or close those records first.`
+                });
+            }
+
+            const { data, error } = await supabase
+                .from('department')
+                .update({ is_deleted: true })
+                .eq('deptcode', deptRow.deptcode)
+                .select('deptcode, deptname, is_deleted')
+                .single();
+
+            if (error) throw error;
+
+            res.json({
+                department: data,
+                message: 'Department deleted successfully.'
+            });
+        } catch (err) {
+            console.error('Error soft-deleting department:', err.message);
+            res.status(500).json({ error: 'Failed to delete department record.' });
+        }
+    }
+);
 
 // ---------------------------------------------------------
 // SALES MANAGEMENT ROUTES
