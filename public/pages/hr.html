@@ -802,6 +802,10 @@ async function openAddModal() {
         document.getElementById('jobModal').classList.add('flex');
         return;
     }
+    if (currentSegment === 'departments') {
+        openAddDepartmentModal();
+        return;
+    }
     await AppDialog.alert(`Opening modal to add new ${currentSegment.slice(0, -1)}...`);
 }
 
