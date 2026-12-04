@@ -2235,6 +2235,317 @@ router.patch(
 );
 
 // ---------------------------------------------------------
+// EMPLOYEE JOB HISTORY ROUTES (Promotion / Transfer / Salary)
+// ---------------------------------------------------------
+
+const ALLOWED_JOB_CHANGE_TYPES = new Set(['Hire', 'Promotion', 'Transfer', 'Adjustment']);
+
+function normalizeJobChangeType(val) {
+    const raw = String(val ?? '').trim();
+    const matched = [...ALLOWED_JOB_CHANGE_TYPES].find(
+        t => t.toLowerCase() === raw.toLowerCase()
+    );
+    return matched || null;
+}
+
+async function getJobHistoryRights(req) {
+    const roleId = Number(req.session?.roleId ?? req.session?.role_id ?? 0);
+    if (roleId === 1 || roleId === 2 || Boolean(req.session?.isSuperAdmin)) {
+        return {
+            canView: true,
+            canAdd: true,
+            canEdit: true,
+            canDelete: true,
+            canViewSalary: true
+        };
+    }
+
+    const userId = getActorUserId(req);
+    if (!userId) {
+        return {
+            canView: false,
+            canAdd: false,
+            canEdit: false,
+            canDelete: false,
+            canViewSalary: false
+        };
+    }
+
+    const { data, error } = await supabase
+        .from('user_rights')
+        .select('action_key')
+        .eq('user_id', userId)
+        .eq('module_name', 'human-resources')
+        .in('action_key', [
+            'view-job-history',
+            'add-job-history',
+            'edit-job-history',
+            'delete-job-history',
+            'view-salary'
+        ])
+        .eq('is_allowed', true)
+        .eq('is_deleted', false);
+
+    if (error) throw error;
+
+    const granted = new Set((data || []).map(r => r.action_key));
+    return {
+        canView: granted.has('view-job-history'),
+        canAdd: granted.has('add-job-history'),
+        canEdit: granted.has('edit-job-history'),
+        canDelete: granted.has('delete-job-history'),
+        canViewSalary: granted.has('view-salary')
+    };
+}
+
+function mapJobHistoryRpcError(err) {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || 'Job history operation failed.');
+    if (code === '42501' || /^FORBIDDEN_ARCHIVED:/i.test(msg)) {
+        return {
+            status: 403,
+            message: msg.replace(/^FORBIDDEN_ARCHIVED:\s*/i, '').trim()
+        };
+    }
+    if (code === '23505' || /^CONFLICT_DUPLICATE_DATE:/i.test(msg)) {
+        return {
+            status: 409,
+            message: msg.replace(/^CONFLICT_DUPLICATE_DATE:\s*/i, '').trim()
+        };
+    }
+    return mapRpcErrorToHttp(err);
+}
+
+// 1. GET /api/admin/employees/:empno/job-history
+router.get(
+    '/employees/:empno/job-history',
+    requireAuth,
+    requireOneOfRights('human-resources', ['view-job-history', 'add-job-history', 'edit-job-history', 'delete-job-history']),
+    async (req, res) => {
+        const empno = normalizeEmpNo(req.params.empno);
+        if (!empno) {
+            return res.status(400).json({ error: 'Employee number is required.' });
+        }
+
+        try {
+            const [empRes, histRes, rights] = await Promise.all([
+                supabase
+                    .from('employee')
+                    .select('empno, firstname, lastname, deptcode, jobcode, hiredate, sepdate, is_deleted')
+                    .eq('empno', empno)
+                    .maybeSingle(),
+                supabase
+                    .from('jobhistory')
+                    .select('empno, jobcode, deptcode, effdate, salary, change_type, is_deleted, stamp')
+                    .eq('empno', empno)
+                    .or('is_deleted.eq.false,is_deleted.is.null')
+                    .order('effdate', { ascending: false }),
+                getJobHistoryRights(req)
+            ]);
+
+            if (empRes.error) throw empRes.error;
+            if (histRes.error) throw histRes.error;
+
+            if (!empRes.data) {
+                return res.status(404).json({ error: `Employee "${empno}" not found.` });
+            }
+
+            const today = TODAY_ISO();
+            const rows = histRes.data || [];
+            const activeEntry = rows.find(r => String(r.effdate) <= today) || null;
+
+            const records = rows.map(row => {
+                const formattedSalary = formatDecimalStr(row.salary);
+                return {
+                    empno: row.empno,
+                    jobcode: row.jobcode,
+                    deptcode: row.deptcode,
+                    effdate: String(row.effdate),
+                    change_type: row.change_type || 'Hire',
+                    is_active_role: activeEntry ? String(row.effdate) === String(activeEntry.effdate) : false,
+                    salary: rights.canViewSalary ? formattedSalary : null,
+                    salaryRedacted: !rights.canViewSalary
+                };
+            });
+
+            return res.status(200).json({
+                employee: {
+                    ...empRes.data,
+                    is_deleted: Boolean(empRes.data.is_deleted),
+                    active_jobcode: activeEntry?.jobcode || empRes.data.jobcode || null,
+                    active_deptcode: activeEntry?.deptcode || empRes.data.deptcode || null,
+                    active_salary: rights.canViewSalary ? formatDecimalStr(activeEntry?.salary) : null
+                },
+                today,
+                rights,
+                canViewSalary: rights.canViewSalary,
+                records
+            });
+        } catch (err) {
+            console.error('Error loading employee job history:', err.message);
+            return res.status(500).json({ error: 'Failed to load job history.' });
+        }
+    }
+);
+
+// 2. POST /api/admin/employees/:empno/job-history (Record Hire / Promotion / Transfer / Adjustment)
+router.post(
+    '/employees/:empno/job-history',
+    requireAuth,
+    requireEmployeeRight('add-job-history'),
+    async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
+        const empno = normalizeEmpNo(req.params.empno);
+        const deptcode = normalizeDeptCode(req.body.deptcode ?? req.body.dept_code);
+        const jobcode = normalizeJobCode(req.body.jobcode ?? req.body.job_code);
+        const effdate = normalizeIsoDate(req.body.effdate ?? req.body.effective_date);
+        const changeType = normalizeJobChangeType(req.body.change_type ?? req.body.changeType);
+        const salary = normalizePositiveDecimal(req.body.salary);
+
+        if (!empno || !deptcode || !jobcode || !effdate || !changeType || !salary) {
+            return res.status(400).json({
+                error: 'Department, job, valid effective date (YYYY-MM-DD), change type (Hire/Promotion/Transfer/Adjustment), and salary (> 0) are required.'
+            });
+        }
+
+        try {
+            const { data, error } = await supabase.rpc('rpc_add_job_history', {
+                p_actor_user_id: actorUserId,
+                p_empno: empno,
+                p_deptcode: deptcode,
+                p_jobcode: jobcode,
+                p_effdate: effdate,
+                p_change_type: changeType,
+                p_salary: salary
+            });
+
+            if (error) throw error;
+
+            return res.status(201).json({
+                success: true,
+                message: 'Job history entry recorded.',
+                entry: data?.entry || null,
+                employee: data?.employee || null
+            });
+        } catch (err) {
+            const mapped = mapJobHistoryRpcError(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
+            console.error('Error recording job history:', err.message);
+            return res.status(500).json({ error: 'Failed to record job history entry.' });
+        }
+    }
+);
+
+// 3. PUT /api/admin/employees/:empno/job-history (Edit entry + recalculate active job/dept/salary)
+router.put(
+    '/employees/:empno/job-history',
+    requireAuth,
+    requireEmployeeRight('edit-job-history'),
+    async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
+        const empno = normalizeEmpNo(req.params.empno);
+        const origJobcode = normalizeJobCode(req.body.orig_jobcode ?? req.body.jobcode);
+        const origEffdate = normalizeIsoDate(req.body.orig_effdate ?? req.body.effdate);
+        const deptcode = normalizeDeptCode(req.body.deptcode ?? req.body.dept_code);
+        const jobcode = normalizeJobCode(req.body.jobcode ?? req.body.job_code);
+        const effdate = normalizeIsoDate(req.body.effdate ?? req.body.effective_date);
+        const changeType = normalizeJobChangeType(req.body.change_type ?? req.body.changeType);
+        const salary = normalizePositiveDecimal(req.body.salary);
+
+        if (!empno || !origJobcode || !origEffdate || !deptcode || !jobcode || !effdate || !changeType || !salary) {
+            return res.status(400).json({
+                error: 'Original key, department, job, valid effective date, change type, and salary (> 0) are required.'
+            });
+        }
+
+        try {
+            const { data, error } = await supabase.rpc('rpc_update_job_history', {
+                p_actor_user_id: actorUserId,
+                p_empno: empno,
+                p_orig_jobcode: origJobcode,
+                p_orig_effdate: origEffdate,
+                p_deptcode: deptcode,
+                p_jobcode: jobcode,
+                p_effdate: effdate,
+                p_change_type: changeType,
+                p_salary: salary
+            });
+
+            if (error) throw error;
+
+            return res.status(200).json({
+                success: true,
+                message: 'Job history entry updated.',
+                entry: data?.entry || null,
+                employee: data?.employee || null
+            });
+        } catch (err) {
+            const mapped = mapJobHistoryRpcError(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
+            console.error('Error updating job history:', err.message);
+            return res.status(500).json({ error: 'Failed to update job history entry.' });
+        }
+    }
+);
+
+// 4. DELETE /api/admin/employees/:empno/job-history (Soft-delete entry + recalculate active job/dept/salary)
+router.delete(
+    '/employees/:empno/job-history',
+    requireAuth,
+    requireEmployeeRight('delete-job-history'),
+    async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
+        const empno = normalizeEmpNo(req.params.empno);
+        const jobcode = normalizeJobCode(req.body?.jobcode ?? req.query?.jobcode);
+        const effdate = normalizeIsoDate(req.body?.effdate ?? req.query?.effdate);
+
+        if (!empno || !jobcode || !effdate) {
+            return res.status(400).json({
+                error: 'Employee number, job code, and effective date (YYYY-MM-DD) are required.'
+            });
+        }
+
+        try {
+            const { data, error } = await supabase.rpc('rpc_delete_job_history', {
+                p_actor_user_id: actorUserId,
+                p_empno: empno,
+                p_jobcode: jobcode,
+                p_effdate: effdate
+            });
+
+            if (error) throw error;
+
+            return res.status(200).json({
+                success: true,
+                message: 'Job history entry deleted.',
+                deleted: data?.deleted || null,
+                employee: data?.employee || null
+            });
+        } catch (err) {
+            const mapped = mapJobHistoryRpcError(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
+            console.error('Error deleting job history:', err.message);
+            return res.status(500).json({ error: 'Failed to delete job history entry.' });
+        }
+    }
+);
+
+// ---------------------------------------------------------
 // JOB DEFINITION ROUTES (Columns: jobcode, jobdesc, is_deleted, [optional: grade/description])
 // ---------------------------------------------------------
 
