@@ -9,7 +9,7 @@ const router = express.Router();
 const rightsModules = {
     customer: ['add-customer', 'delete-customer', 'edit-customer', 'restore-customer'],
     product: ['add-product', 'delete-product', 'edit-product', 'restore-product', 'add-price', 'edit-price', 'delete-price'],
-    'human-resources': ['add-job', 'delete-job', 'edit-job', 'add-department', 'delete-department', 'edit-department', 'add-employee', 'delete-employee', 'edit-employee', 'view-job-history', 'add-job-history', 'delete-job-history', 'edit-job-history', 'view-salary'],
+    'human-resources': ['add-job', 'delete-job', 'edit-job', 'add-department', 'delete-department', 'edit-department', 'add-employee', 'delete-employee', 'edit-employee', 'restore-employee', 'view-job-history', 'add-job-history', 'delete-job-history', 'edit-job-history', 'view-salary'],
     sales: ['add-sale', 'edit-sale', 'delete-sale', 'add-sale-detail', 'view-sale-details', 'edit-sale-detail', 'delete-sale-detail'],
     reports: ['top-customers', 'top-products', 'all-employees', 'active-employees', 'employee-job-history', 'top-sales', 'product-master-list']
 };
@@ -1457,7 +1457,8 @@ async function getEmployeeActionRights(req) {
         return {
             canViewJobHistory: true,
             canEditEmployee: true,
-            canDeleteEmployee: true
+            canDeleteEmployee: true,
+            canRestoreEmployee: true
         };
     }
 
@@ -1466,7 +1467,8 @@ async function getEmployeeActionRights(req) {
         return {
             canViewJobHistory: false,
             canEditEmployee: false,
-            canDeleteEmployee: false
+            canDeleteEmployee: false,
+            canRestoreEmployee: false
         };
     }
 
@@ -1476,7 +1478,7 @@ async function getEmployeeActionRights(req) {
             .select('action_key')
             .eq('user_id', actorUserId)
             .eq('module_name', 'human-resources')
-            .in('action_key', ['view-job-history', 'edit-employee', 'delete-employee'])
+            .in('action_key', ['view-job-history', 'edit-employee', 'delete-employee', 'restore-employee'])
             .eq('is_allowed', true)
             .eq('is_deleted', false);
 
@@ -1485,7 +1487,8 @@ async function getEmployeeActionRights(req) {
             return {
                 canViewJobHistory: false,
                 canEditEmployee: false,
-                canDeleteEmployee: false
+                canDeleteEmployee: false,
+                canRestoreEmployee: false
             };
         }
 
@@ -1493,14 +1496,16 @@ async function getEmployeeActionRights(req) {
         return {
             canViewJobHistory: granted.has('view-job-history'),
             canEditEmployee: granted.has('edit-employee'),
-            canDeleteEmployee: granted.has('delete-employee')
+            canDeleteEmployee: granted.has('delete-employee'),
+            canRestoreEmployee: granted.has('restore-employee') || granted.has('edit-employee')
         };
     } catch (err) {
         console.warn('Warning checking employee rights:', err.message);
         return {
             canViewJobHistory: false,
             canEditEmployee: false,
-            canDeleteEmployee: false
+            canDeleteEmployee: false,
+            canRestoreEmployee: false
         };
     }
 }
@@ -1509,7 +1514,8 @@ function buildEmployeeActions(isArchived, rights) {
     return {
         history: Boolean(rights.canViewJobHistory),
         edit: !isArchived && Boolean(rights.canEditEmployee),
-        delete: !isArchived && Boolean(rights.canDeleteEmployee)
+        delete: !isArchived && Boolean(rights.canDeleteEmployee),
+        restore: isArchived && Boolean(rights.canRestoreEmployee)
     };
 }
 
@@ -1518,6 +1524,54 @@ function formatEmployeeStatus(row) {
     if (row.sepdate) return 'Separated';
     return 'Active';
 }
+
+const findBlockingEmployeeRecords = async (empno) => {
+    const blockers = [];
+
+    const [salesRes, historyRes] = await Promise.all([
+        supabase
+            .from('sales')
+            .select('transno, salesdate', { count: 'exact' })
+            .eq('empno', empno)
+            .or('is_deleted.eq.false,is_deleted.is.null')
+            .limit(10),
+        supabase
+            .from('jobhistory')
+            .select('effdate, jobcode', { count: 'exact' })
+            .eq('empno', empno)
+            .or('is_deleted.eq.false,is_deleted.is.null')
+            .limit(10)
+    ]);
+
+    if (salesRes.error && salesRes.error.code !== '42P01') throw salesRes.error;
+    if (historyRes.error && historyRes.error.code !== '42P01') throw historyRes.error;
+
+    const salesCount = salesRes.count ?? (salesRes.data?.length || 0);
+    if (salesCount > 0) {
+        const sampleIds = (salesRes.data || []).map(r => r.transno);
+        blockers.push({
+            type: 'sales',
+            label: 'Active Sales Transactions',
+            count: salesCount,
+            sampleIds,
+            reason: `${salesCount} active sale transaction${salesCount === 1 ? '' : 's'} (${sampleIds.join(', ')})`
+        });
+    }
+
+    const historyCount = historyRes.count ?? (historyRes.data?.length || 0);
+    if (historyCount > 0) {
+        const sampleIds = (historyRes.data || []).map(r => `${r.jobcode} (${r.effdate})`);
+        blockers.push({
+            type: 'jobhistory',
+            label: 'Active Job History Records',
+            count: historyCount,
+            sampleIds,
+            reason: `${historyCount} active job history record${historyCount === 1 ? '' : 's'} (${sampleIds.join(', ')})`
+        });
+    }
+
+    return blockers;
+};
 
 // 1. View & search employees directly from `employee`
 router.get('/employees', requireAuth, async (req, res) => {
@@ -1557,6 +1611,8 @@ router.get('/employees', requireAuth, async (req, res) => {
             query = query.or('is_deleted.eq.false,is_deleted.is.null').is('sepdate', null);
         } else if (statusParam === 'separated') {
             query = query.or('is_deleted.eq.false,is_deleted.is.null').not('sepdate', 'is', null);
+        } else if (statusParam === 'directory') {
+            query = query.or('is_deleted.eq.false,is_deleted.is.null');
         } else if (statusParam === 'archived' || statusParam === 'deleted') {
             query = query.eq('is_deleted', true);
         } else if (statusParam === 'inactive') {
@@ -1799,6 +1855,11 @@ router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), asy
 
 // 3. Edit employee (supports PUT and PATCH; 409 on duplicate empno or name)
 const handleUpdateEmployee = async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const targetEmpNo = normalizeEmpNo(req.params.empno);
     const empno = normalizeEmpNo(req.body.empno ?? req.body.emp_no ?? targetEmpNo);
     const { firstname, lastname } = parseEmployeeNames(req.body);
@@ -1845,11 +1906,13 @@ const handleUpdateEmployee = async (req, res) => {
         updatePayload.hiredate = hiredate;
     }
 
-    if (req.body.sepdate !== undefined) {
-        if (req.body.sepdate === null || req.body.sepdate === '') {
+    const hasSepDateField = req.body.sepdate !== undefined || req.body.separation_date !== undefined;
+    if (hasSepDateField) {
+        const rawSepDate = req.body.sepdate !== undefined ? req.body.sepdate : req.body.separation_date;
+        if (rawSepDate === null || rawSepDate === '') {
             updatePayload.sepdate = null;
         } else {
-            const sepdate = normalizeIsoDate(req.body.sepdate);
+            const sepdate = normalizeIsoDate(rawSepDate);
             if (!sepdate) {
                 return res.status(400).json({ error: 'Separation date must be a valid YYYY-MM-DD date.' });
             }
@@ -1871,7 +1934,7 @@ const handleUpdateEmployee = async (req, res) => {
                 .maybeSingle(),
             supabase
                 .from('employee')
-                .select('empno, firstname, lastname, is_deleted')
+                .select('empno, firstname, lastname, hiredate, sepdate, is_deleted')
                 .or('is_deleted.eq.false,is_deleted.is.null'),
             getEmployeeActionRights(req)
         ]);
@@ -1893,6 +1956,18 @@ const handleUpdateEmployee = async (req, res) => {
             return res.status(404).json({ error: 'Employee not found.' });
         }
 
+        const effectiveHireDate = updatePayload.hiredate ?? current.hiredate;
+        const effectiveSepDate = hasSepDateField ? updatePayload.sepdate : current.sepdate;
+
+        if (effectiveSepDate && effectiveHireDate && effectiveSepDate < effectiveHireDate) {
+            return res.status(400).json({
+                error: `Separation date (${effectiveSepDate}) cannot be earlier than hire date (${effectiveHireDate}).`,
+                fields: {
+                    sepdate: `Separation date must be on or after hire date (${effectiveHireDate}).`
+                }
+            });
+        }
+
         const fullNameLower = `${firstname} ${lastname}`.toLowerCase();
         const duplicate = activeRows.find(e => {
             const rowNo = normalizeEmpNo(e.empno);
@@ -1912,7 +1987,11 @@ const handleUpdateEmployee = async (req, res) => {
             });
         }
 
-        const { data, error } = await supabase
+        const sepDateChanged = hasSepDateField && (updatePayload.sepdate ?? null) !== (current.sepdate ?? null);
+        const nextSepDate = updatePayload.sepdate;
+        delete updatePayload.sepdate;
+
+        const { data: updatedProfile, error } = await supabase
             .from('employee')
             .update(updatePayload)
             .eq('empno', current.empno)
@@ -1923,24 +2002,41 @@ const handleUpdateEmployee = async (req, res) => {
             if (error.code === '23505') {
                 return res.status(409).json({ error: 'Duplicate employee number or name.' });
             }
+            if (error.code === '23514') {
+                return res.status(400).json({ error: 'Separation date cannot be earlier than hire date.' });
+            }
             throw error;
         }
 
-        const fullName = `${data.firstname} ${data.lastname}`.trim();
-        const isArchived = Boolean(data.is_deleted);
+        let finalData = updatedProfile;
+        if (sepDateChanged) {
+            const { data: sepUpdated, error: sepRpcErr } = await supabase.rpc('rpc_set_employee_separation', {
+                p_actor_user_id: actorUserId,
+                p_empno: updatedProfile.empno,
+                p_sepdate: nextSepDate
+            });
+            if (sepRpcErr) throw sepRpcErr;
+            if (sepUpdated) finalData = sepUpdated;
+        }
+
+        const fullName = `${finalData.firstname} ${finalData.lastname}`.trim();
+        const isArchived = Boolean(finalData.is_deleted);
         res.json({
             success: true,
             employee: {
-                ...data,
+                ...finalData,
                 empname: fullName,
                 is_deleted: isArchived,
-                status: formatEmployeeStatus(data),
-                stamp: data.stamp ?? null,
+                status: formatEmployeeStatus(finalData),
+                stamp: finalData.stamp ?? null,
                 actions: buildEmployeeActions(isArchived, rights)
             },
             message: 'Employee updated successfully.'
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating employee:', err.message);
         res.status(500).json({ error: 'Failed to update employee record.' });
     }
@@ -1949,8 +2045,92 @@ const handleUpdateEmployee = async (req, res) => {
 router.put('/employees/:empno', requireAuth, requireEmployeeRight('edit-employee'), handleUpdateEmployee);
 router.patch('/employees/:empno', requireAuth, requireEmployeeRight('edit-employee'), handleUpdateEmployee);
 
-// 4. Soft-delete employee (blocks if active sales transactions exist)
+// 3b. Record or clear employee separation date
+router.patch('/employees/:empno/separation', requireAuth, requireEmployeeRight('edit-employee'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
+    const targetEmpNo = normalizeEmpNo(req.params.empno);
+    if (!targetEmpNo) {
+        return res.status(400).json({ error: 'Employee number is required.' });
+    }
+
+    const rawSepDate = req.body.sepdate !== undefined ? req.body.sepdate : req.body.separation_date;
+    let parsedSepDate = null;
+
+    if (rawSepDate !== null && rawSepDate !== undefined && String(rawSepDate).trim() !== '') {
+        parsedSepDate = normalizeIsoDate(rawSepDate);
+        if (!parsedSepDate) {
+            return res.status(400).json({
+                error: 'Separation date must be a valid YYYY-MM-DD date.',
+                fields: { sepdate: 'Enter a valid YYYY-MM-DD date.' }
+            });
+        }
+    }
+
+    try {
+        const { data: empRow, error: fetchErr } = await supabase
+            .from('employee')
+            .select('empno, hiredate, sepdate, is_deleted')
+            .eq('empno', targetEmpNo)
+            .maybeSingle();
+
+        if (fetchErr) throw fetchErr;
+        if (!empRow || Boolean(empRow.is_deleted)) {
+            return res.status(404).json({ error: 'Employee not found.' });
+        }
+
+        if (parsedSepDate && empRow.hiredate && parsedSepDate < empRow.hiredate) {
+            return res.status(400).json({
+                error: `Separation date (${parsedSepDate}) cannot be earlier than hire date (${empRow.hiredate}).`,
+                fields: {
+                    sepdate: `Separation date must be on or after hire date (${empRow.hiredate}).`
+                }
+            });
+        }
+
+        const { data: updated, error: rpcErr } = await supabase.rpc('rpc_set_employee_separation', {
+            p_actor_user_id: actorUserId,
+            p_empno: empRow.empno,
+            p_sepdate: parsedSepDate
+        });
+
+        if (rpcErr) throw rpcErr;
+
+        const rights = await getEmployeeActionRights(req);
+        const isArchived = Boolean(updated.is_deleted);
+
+        return res.status(200).json({
+            success: true,
+            employee: {
+                ...updated,
+                empname: `${updated.firstname} ${updated.lastname}`.trim(),
+                is_deleted: isArchived,
+                status: formatEmployeeStatus(updated),
+                actions: buildEmployeeActions(isArchived, rights)
+            },
+            message: parsedSepDate
+                ? `Employee marked as Separated effective ${parsedSepDate}.`
+                : 'Employee separation date cleared; status restored to Active.'
+        });
+    } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
+        console.error('Error updating employee separation:', err.message);
+        return res.status(500).json({ error: 'Failed to update employee separation date.' });
+    }
+});
+
+// 4. Soft-delete employee (blocks if active dependent child records exist)
 router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-employee'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const targetEmpNo = normalizeEmpNo(req.params.empno);
 
     try {
@@ -1965,27 +2145,21 @@ router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-emp
             return res.status(404).json({ error: 'Employee not found.' });
         }
 
-        const { count: activeSalesCount, error: salesErr } = await supabase
-            .from('sales')
-            .select('transno', { count: 'exact', head: true })
-            .eq('empno', empRow.empno)
-            .or('is_deleted.eq.false,is_deleted.is.null');
-
-        if (salesErr && salesErr.code !== '42P01') throw salesErr;
-
-        if ((activeSalesCount || 0) > 0) {
+        const blockers = await findBlockingEmployeeRecords(empRow.empno);
+        if (blockers.length > 0) {
             const fullName = `${empRow.firstname} ${empRow.lastname}`.trim();
             return res.status(409).json({
-                error: `Cannot delete employee "${fullName}" because they have ${activeSalesCount} active sale transaction${activeSalesCount === 1 ? '' : 's'}. Reassign or close those records first.`
+                code: 'ACTIVE_DEPENDENCIES_EXIST',
+                error: `Cannot delete employee "${fullName}" (${empRow.empno}) because active dependent records exist: ${blockers.map(b => b.reason).join('; ')}.`,
+                employee: { empno: empRow.empno, empname: fullName },
+                blockers
             });
         }
 
-        const { data, error } = await supabase
-            .from('employee')
-            .update({ is_deleted: true })
-            .eq('empno', empRow.empno)
-            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
-            .single();
+        const { data, error } = await supabase.rpc('rpc_soft_delete_employee', {
+            p_actor_user_id: actorUserId,
+            p_empno: empRow.empno
+        });
 
         if (error) throw error;
 
@@ -2003,10 +2177,63 @@ router.delete('/employees/:empno', requireAuth, requireEmployeeRight('delete-emp
             message: 'Employee deleted successfully.'
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error deleting employee:', err.message);
         res.status(500).json({ error: 'Failed to delete employee record.' });
     }
 });
+
+// 5. Restore soft-deleted employee
+router.patch(
+    '/employees/:empno/restore',
+    requireAuth,
+    requireOneOfRights('human-resources', ['restore-employee', 'edit-employee']),
+    async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
+        const targetEmpNo = normalizeEmpNo(req.params.empno);
+        if (!targetEmpNo) {
+            return res.status(400).json({ error: 'Employee number is required.' });
+        }
+
+        try {
+            const { data: restored, error } = await supabase.rpc('rpc_restore_employee', {
+                p_actor_user_id: actorUserId,
+                p_empno: targetEmpNo
+            });
+
+            if (error) throw error;
+
+            const rights = await getEmployeeActionRights(req);
+            const restoredStatus = formatEmployeeStatus(restored);
+
+            return res.status(200).json({
+                success: true,
+                employee: {
+                    ...restored,
+                    empname: `${restored.firstname} ${restored.lastname}`.trim(),
+                    is_deleted: false,
+                    status: restoredStatus,
+                    stamp: restored.stamp ?? null,
+                    actions: buildEmployeeActions(false, rights)
+                },
+                message: `Employee restored to ${restoredStatus} status.`
+            });
+        } catch (err) {
+            const mapped = mapRpcErrorToHttp(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
+            console.error('Error restoring employee:', err.message);
+            return res.status(500).json({ error: 'Failed to restore employee record.' });
+        }
+    }
+);
+
 // ---------------------------------------------------------
 // JOB DEFINITION ROUTES (Columns: jobcode, jobdesc, is_deleted, [optional: grade/description])
 // ---------------------------------------------------------
