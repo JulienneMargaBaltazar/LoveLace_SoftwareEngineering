@@ -1458,7 +1458,8 @@ async function getEmployeeActionRights(req) {
             canViewJobHistory: true,
             canEditEmployee: true,
             canDeleteEmployee: true,
-            canRestoreEmployee: true
+            canRestoreEmployee: true,
+            canViewSalary: true
         };
     }
 
@@ -1468,7 +1469,8 @@ async function getEmployeeActionRights(req) {
             canViewJobHistory: false,
             canEditEmployee: false,
             canDeleteEmployee: false,
-            canRestoreEmployee: false
+            canRestoreEmployee: false,
+            canViewSalary: false
         };
     }
 
@@ -1478,7 +1480,7 @@ async function getEmployeeActionRights(req) {
             .select('action_key')
             .eq('user_id', actorUserId)
             .eq('module_name', 'human-resources')
-            .in('action_key', ['view-job-history', 'edit-employee', 'delete-employee', 'restore-employee'])
+            .in('action_key', ['view-job-history', 'edit-employee', 'delete-employee', 'restore-employee', 'view-salary'])
             .eq('is_allowed', true)
             .eq('is_deleted', false);
 
@@ -1488,7 +1490,8 @@ async function getEmployeeActionRights(req) {
                 canViewJobHistory: false,
                 canEditEmployee: false,
                 canDeleteEmployee: false,
-                canRestoreEmployee: false
+                canRestoreEmployee: false,
+                canViewSalary: false
             };
         }
 
@@ -1497,7 +1500,8 @@ async function getEmployeeActionRights(req) {
             canViewJobHistory: granted.has('view-job-history'),
             canEditEmployee: granted.has('edit-employee'),
             canDeleteEmployee: granted.has('delete-employee'),
-            canRestoreEmployee: granted.has('restore-employee') || granted.has('edit-employee')
+            canRestoreEmployee: granted.has('restore-employee') || granted.has('edit-employee'),
+            canViewSalary: granted.has('view-salary')
         };
     } catch (err) {
         console.warn('Warning checking employee rights:', err.message);
@@ -1505,7 +1509,8 @@ async function getEmployeeActionRights(req) {
             canViewJobHistory: false,
             canEditEmployee: false,
             canDeleteEmployee: false,
-            canRestoreEmployee: false
+            canRestoreEmployee: false,
+            canViewSalary: false
         };
     }
 }
@@ -1574,7 +1579,7 @@ const findBlockingEmployeeRecords = async (empno) => {
 };
 
 // 1. View & search employees directly from `employee`
-router.get('/employees', requireAuth, async (req, res) => {
+router.get('/employees', requireAuth, requireAnyRight('human-resources'), async (req, res) => {
     try {
         const search = String(req.query.search ?? req.query.q ?? '').trim();
 
@@ -1709,7 +1714,7 @@ router.get('/employees', requireAuth, async (req, res) => {
                 actions: buildEmployeeActions(isArchived, rights)
             };
 
-            if (rights.canViewJobHistory) {
+            if (rights.canViewSalary) {
                 item.salary = latest.salary ?? null;
             }
 
@@ -1734,7 +1739,7 @@ router.get('/employees', requireAuth, async (req, res) => {
 
         res.json({
             employees,
-            canViewSalary: rights.canViewJobHistory,
+            canViewSalary: rights.canViewSalary,
             pagination: {
                 page,
                 pageSize,
@@ -1750,15 +1755,20 @@ router.get('/employees', requireAuth, async (req, res) => {
     }
 });
 
-// 2. Create employee (409 on duplicate empno or active full name)
+// 2. Create employee (Transaction-scoped audit RPC)
 router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const empno = normalizeEmpNo(req.body.empno ?? req.body.emp_no);
     const { firstname, lastname } = parseEmployeeNames(req.body);
     const jobcode = normalizeJobCode(req.body.jobcode ?? req.body.job_code);
     const deptcode = normalizeDeptCode(req.body.deptcode ?? req.body.dept_code);
     const gender = normalizeGender(req.body.gender);
     const birthdate = req.body.birthdate ? normalizeIsoDate(req.body.birthdate) : null;
-    const hiredate = req.body.hiredate ? normalizeIsoDate(req.body.hiredate) : todayIsoDate();
+    const hiredate = req.body.hiredate ? normalizeIsoDate(req.body.hiredate) : TODAY_ISO();
 
     if (!empno || !firstname || !lastname || !jobcode || !deptcode) {
         return res.status(400).json({ error: 'Employee number, name, job, and department are required.' });
@@ -1775,19 +1785,9 @@ router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), asy
 
     try {
         const [deptRes, jobRes, existingRes, rights] = await Promise.all([
-            supabase
-                .from('department')
-                .select('deptcode, is_deleted')
-                .eq('deptcode', deptcode)
-                .maybeSingle(),
-            supabase
-                .from('job')
-                .select('jobcode, is_deleted')
-                .eq('jobcode', jobcode)
-                .maybeSingle(),
-            supabase
-                .from('employee')
-                .select('empno, firstname, lastname, is_deleted'),
+            supabase.from('department').select('deptcode, is_deleted').eq('deptcode', deptcode).maybeSingle(),
+            supabase.from('job').select('jobcode, is_deleted').eq('jobcode', jobcode).maybeSingle(),
+            supabase.from('employee').select('empno, firstname, lastname, is_deleted'),
             getEmployeeActionRights(req)
         ]);
 
@@ -1802,10 +1802,8 @@ router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), asy
             return res.status(400).json({ error: `Job "${jobcode}" does not exist or is archived.` });
         }
 
-        const existingRows = existingRes.data || [];
-        const activeRows = existingRows.filter(e => !Boolean(e.is_deleted));
+        const activeRows = (existingRes.data || []).filter(e => !Boolean(e.is_deleted));
         const fullNameLower = `${firstname} ${lastname}`.toLowerCase();
-
         const duplicate = activeRows.find(
             e =>
                 normalizeEmpNo(e.empno) === empno ||
@@ -1821,58 +1819,45 @@ router.post('/employees', requireAuth, requireEmployeeRight('add-employee'), asy
             });
         }
 
-        const softDeletedMatch = existingRows.find(
-            e => Boolean(e.is_deleted) && normalizeEmpNo(e.empno) === empno
-        );
+        const { data, error } = await supabase.rpc('rpc_create_employee', {
+            p_actor_user_id: actorUserId,
+            p_empno: empno,
+            p_firstname: firstname,
+            p_lastname: lastname,
+            p_jobcode: jobcode,
+            p_deptcode: deptcode,
+            p_gender: gender,
+            p_birthdate: birthdate,
+            p_hiredate: hiredate
+        });
 
-        const payload = {
-            empno,
-            firstname,
-            lastname,
-            jobcode,
-            deptcode,
-            gender,
-            birthdate,
-            hiredate,
-            sepdate: null,
-            is_deleted: false
-        };
-
-        const writeQuery = softDeletedMatch
-            ? supabase.from('employee').update(payload).eq('empno', softDeletedMatch.empno)
-            : supabase.from('employee').insert(payload);
-
-        const { data, error } = await writeQuery
-            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
-            .single();
-
-        if (error) {
-            if (error.code === '23505') {
-                return res.status(409).json({ error: 'Duplicate employee number or name.' });
-            }
-            throw error;
-        }
+        if (error) throw error;
 
         const fullName = `${data.firstname} ${data.lastname}`.trim();
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
             employee: {
                 ...data,
                 empname: fullName,
                 is_deleted: false,
                 status: formatEmployeeStatus(data),
-                stamp: data.stamp ?? null,
                 actions: buildEmployeeActions(false, rights)
             },
             message: 'Employee created successfully.'
         });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({ error: 'Duplicate employee number or name.' });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error creating employee:', err.message);
-        res.status(500).json({ error: 'Failed to create employee record.' });
+        return res.status(500).json({ error: 'Failed to create employee record.' });
     }
 });
 
-// 3. Edit employee (supports PUT and PATCH; 409 on duplicate empno or name)
+// 3. Edit employee (Transaction-scoped audit RPC)
 const handleUpdateEmployee = async (req, res) => {
     const actorUserId = getActorUserId(req);
     if (!actorUserId) {
@@ -1889,72 +1874,41 @@ const handleUpdateEmployee = async (req, res) => {
         return res.status(400).json({ error: 'Employee name, job, and department are required.' });
     }
 
-    const updatePayload = {
-        empno,
-        firstname,
-        lastname,
-        jobcode,
-        deptcode
-    };
-
-    if (req.body.gender !== undefined) {
-        const gender = normalizeGender(req.body.gender);
-        if (req.body.gender !== null && req.body.gender !== '' && !gender) {
-            return res.status(400).json({ error: 'Gender must be "M" or "F".' });
-        }
-        updatePayload.gender = gender;
+    let gender = null;
+    if (req.body.gender !== undefined && req.body.gender !== null && req.body.gender !== '') {
+        gender = normalizeGender(req.body.gender);
+        if (!gender) return res.status(400).json({ error: 'Gender must be "M" or "F".' });
     }
 
-    if (req.body.birthdate !== undefined) {
-        if (req.body.birthdate === null || req.body.birthdate === '') {
-            updatePayload.birthdate = null;
-        } else {
-            const birthdate = normalizeIsoDate(req.body.birthdate);
-            if (!birthdate) {
-                return res.status(400).json({ error: 'Birth date must be a valid YYYY-MM-DD date.' });
-            }
-            updatePayload.birthdate = birthdate;
-        }
+    let birthdate = null;
+    if (req.body.birthdate !== undefined && req.body.birthdate !== null && req.body.birthdate !== '') {
+        birthdate = normalizeIsoDate(req.body.birthdate);
+        if (!birthdate) return res.status(400).json({ error: 'Birth date must be a valid YYYY-MM-DD date.' });
     }
 
-    if (req.body.hiredate !== undefined) {
-        const hiredate = normalizeIsoDate(req.body.hiredate);
-        if (!hiredate) {
-            return res.status(400).json({ error: 'Hire date must be a valid YYYY-MM-DD date.' });
-        }
-        updatePayload.hiredate = hiredate;
+    let hiredate = null;
+    if (req.body.hiredate !== undefined && req.body.hiredate !== null && req.body.hiredate !== '') {
+        hiredate = normalizeIsoDate(req.body.hiredate);
+        if (!hiredate) return res.status(400).json({ error: 'Hire date must be a valid YYYY-MM-DD date.' });
     }
 
     const hasSepDateField = req.body.sepdate !== undefined || req.body.separation_date !== undefined;
+    let nextSepDate = null;
     if (hasSepDateField) {
         const rawSepDate = req.body.sepdate !== undefined ? req.body.sepdate : req.body.separation_date;
-        if (rawSepDate === null || rawSepDate === '') {
-            updatePayload.sepdate = null;
-        } else {
-            const sepdate = normalizeIsoDate(rawSepDate);
-            if (!sepdate) {
+        if (rawSepDate !== null && rawSepDate !== '') {
+            nextSepDate = normalizeIsoDate(rawSepDate);
+            if (!nextSepDate) {
                 return res.status(400).json({ error: 'Separation date must be a valid YYYY-MM-DD date.' });
             }
-            updatePayload.sepdate = sepdate;
         }
     }
 
     try {
         const [deptRes, jobRes, activeEmpsRes, rights] = await Promise.all([
-            supabase
-                .from('department')
-                .select('deptcode, is_deleted')
-                .eq('deptcode', deptcode)
-                .maybeSingle(),
-            supabase
-                .from('job')
-                .select('jobcode, is_deleted')
-                .eq('jobcode', jobcode)
-                .maybeSingle(),
-            supabase
-                .from('employee')
-                .select('empno, firstname, lastname, hiredate, sepdate, is_deleted')
-                .or('is_deleted.eq.false,is_deleted.is.null'),
+            supabase.from('department').select('deptcode, is_deleted').eq('deptcode', deptcode).maybeSingle(),
+            supabase.from('job').select('jobcode, is_deleted').eq('jobcode', jobcode).maybeSingle(),
+            supabase.from('employee').select('empno, firstname, lastname, hiredate, sepdate, is_deleted').or('is_deleted.eq.false,is_deleted.is.null'),
             getEmployeeActionRights(req)
         ]);
 
@@ -1975,15 +1929,12 @@ const handleUpdateEmployee = async (req, res) => {
             return res.status(404).json({ error: 'Employee not found.' });
         }
 
-        const effectiveHireDate = updatePayload.hiredate ?? current.hiredate;
-        const effectiveSepDate = hasSepDateField ? updatePayload.sepdate : current.sepdate;
+        const effectiveHireDate = hiredate ?? current.hiredate;
+        const effectiveSepDate = hasSepDateField ? nextSepDate : current.sepdate;
 
         if (effectiveSepDate && effectiveHireDate && effectiveSepDate < effectiveHireDate) {
             return res.status(400).json({
-                error: `Separation date (${effectiveSepDate}) cannot be earlier than hire date (${effectiveHireDate}).`,
-                fields: {
-                    sepdate: `Separation date must be on or after hire date (${effectiveHireDate}).`
-                }
+                error: `Separation date (${effectiveSepDate}) cannot be earlier than hire date (${effectiveHireDate}).`
             });
         }
 
@@ -2006,48 +1957,32 @@ const handleUpdateEmployee = async (req, res) => {
             });
         }
 
-        const sepDateChanged = hasSepDateField && (updatePayload.sepdate ?? null) !== (current.sepdate ?? null);
-        const nextSepDate = updatePayload.sepdate;
-        delete updatePayload.sepdate;
+        const { data: finalData, error } = await supabase.rpc('rpc_update_employee', {
+            p_actor_user_id: actorUserId,
+            p_target_empno: current.empno,
+            p_empno: empno,
+            p_firstname: firstname,
+            p_lastname: lastname,
+            p_jobcode: jobcode,
+            p_deptcode: deptcode,
+            p_gender: gender,
+            p_birthdate: birthdate,
+            p_hiredate: hiredate,
+            p_update_sepdate: hasSepDateField,
+            p_sepdate: nextSepDate
+        });
 
-        const { data: updatedProfile, error } = await supabase
-            .from('employee')
-            .update(updatePayload)
-            .eq('empno', current.empno)
-            .select('empno, firstname, lastname, gender, birthdate, hiredate, sepdate, deptcode, jobcode, is_deleted')
-            .single();
-
-        if (error) {
-            if (error.code === '23505') {
-                return res.status(409).json({ error: 'Duplicate employee number or name.' });
-            }
-            if (error.code === '23514') {
-                return res.status(400).json({ error: 'Separation date cannot be earlier than hire date.' });
-            }
-            throw error;
-        }
-
-        let finalData = updatedProfile;
-        if (sepDateChanged) {
-            const { data: sepUpdated, error: sepRpcErr } = await supabase.rpc('rpc_set_employee_separation', {
-                p_actor_user_id: actorUserId,
-                p_empno: updatedProfile.empno,
-                p_sepdate: nextSepDate
-            });
-            if (sepRpcErr) throw sepRpcErr;
-            if (sepUpdated) finalData = sepUpdated;
-        }
+        if (error) throw error;
 
         const fullName = `${finalData.firstname} ${finalData.lastname}`.trim();
         const isArchived = Boolean(finalData.is_deleted);
-        res.json({
+        return res.json({
             success: true,
             employee: {
                 ...finalData,
                 empname: fullName,
                 is_deleted: isArchived,
                 status: formatEmployeeStatus(finalData),
-                stamp: finalData.stamp ?? null,
                 actions: buildEmployeeActions(isArchived, rights)
             },
             message: 'Employee updated successfully.'
@@ -2057,7 +1992,7 @@ const handleUpdateEmployee = async (req, res) => {
         if (mapped) return res.status(mapped.status).json({ error: mapped.message });
 
         console.error('Error updating employee:', err.message);
-        res.status(500).json({ error: 'Failed to update employee record.' });
+        return res.status(500).json({ error: 'Failed to update employee record.' });
     }
 };
 
@@ -2339,7 +2274,7 @@ function mapJobHistoryRpcError(err) {
 router.get(
     '/employees/:empno/job-history',
     requireAuth,
-    requireOneOfRights('human-resources', ['view-job-history', 'add-job-history', 'edit-job-history', 'delete-job-history']),
+    requireEmployeeRight('view-job-history'),
     async (req, res) => {
         const empno = normalizeEmpNo(req.params.empno);
         if (!empno) {
@@ -2375,26 +2310,33 @@ router.get(
 
             const records = rows.map(row => {
                 const formattedSalary = formatDecimalStr(row.salary);
-                return {
+                const record = {
                     empno: row.empno,
                     jobcode: row.jobcode,
                     deptcode: row.deptcode,
                     effdate: String(row.effdate),
                     change_type: row.change_type || 'Hire',
                     is_active_role: activeEntry ? String(row.effdate) === String(activeEntry.effdate) : false,
-                    salary: rights.canViewSalary ? formattedSalary : null,
                     salaryRedacted: !rights.canViewSalary
                 };
+                if (rights.canViewSalary) {
+                    record.salary = formattedSalary;
+                }
+                return record;
             });
 
+            const employeePayload = {
+                ...empRes.data,
+                is_deleted: Boolean(empRes.data.is_deleted),
+                active_jobcode: activeEntry?.jobcode || empRes.data.jobcode || null,
+                active_deptcode: activeEntry?.deptcode || empRes.data.deptcode || null
+            };
+            if (rights.canViewSalary) {
+                employeePayload.active_salary = formatDecimalStr(activeEntry?.salary);
+            }
+
             return res.status(200).json({
-                employee: {
-                    ...empRes.data,
-                    is_deleted: Boolean(empRes.data.is_deleted),
-                    active_jobcode: activeEntry?.jobcode || empRes.data.jobcode || null,
-                    active_deptcode: activeEntry?.deptcode || empRes.data.deptcode || null,
-                    active_salary: rights.canViewSalary ? formatDecimalStr(activeEntry?.salary) : null
-                },
+                employee: employeePayload,
                 today,
                 rights,
                 canViewSalary: rights.canViewSalary,
@@ -2571,6 +2513,7 @@ router.delete(
 const JOB_LIMITS = {
     jobcode: 4,
     title: 20,       // Adjust to match your exact VARCHAR limit in Postgres (e.g. 20 or 50)
+    description: 100
 };
 
 function normalizeJobCode(val) {
@@ -2584,7 +2527,7 @@ function normalizeJobText(val) {
 const requireJobRight = action => requireOneOfRights('human-resources', [action]);
 
 // 1. List & search job definitions (excludes archived by default so dropdowns only get active jobs)
-router.get('/jobs', requireAuth, async (req, res) => {
+router.get('/jobs', requireAuth, requireAnyRight('human-resources'), async (req, res) => {
     try {
         const search = String(req.query.search || '').trim();
         const includeArchived = String(req.query.include_archived || '').toLowerCase() === 'true';
@@ -2629,13 +2572,17 @@ router.get('/jobs', requireAuth, async (req, res) => {
     }
 });
 
-// 2. Create job definition (400 on invalid input/length, 409 on duplicate code/title)
+// 2. Create job definition (Transaction-scoped audit RPC)
 router.post('/jobs', requireAuth, requireJobRight('add-job'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const jobcode = normalizeJobCode(req.body.job_code ?? req.body.jobcode);
     const title = normalizeJobText(req.body.title ?? req.body.jobtitle ?? req.body.jobdesc);
     const description = normalizeJobText(req.body.description ?? req.body.grade ?? '');
 
-    // Server-side required & length validation
     if (!jobcode || !title) {
         return res.status(400).json({ error: 'Job code and job title are required.' });
     }
@@ -2672,33 +2619,13 @@ router.post('/jobs', requireAuth, requireJobRight('add-job'), async (req, res) =
             });
         }
 
-        // Reactivate if a previously archived row holds the primary key jobcode
-        const archivedMatch = (existingRows || []).find(
-            j => Boolean(j.is_deleted) && normalizeJobCode(j.jobcode) === jobcode
-        );
+        const { data, error } = await supabase.rpc('rpc_create_job', {
+            p_actor_user_id: actorUserId,
+            p_jobcode: jobcode,
+            p_jobdesc: title
+        });
 
-        const payload = {
-            jobcode,
-            jobdesc: title,
-            ...(req.body.grade !== undefined ? { grade: description || null } : {}),
-            ...(req.body.description !== undefined && req.body.grade === undefined
-                ? { description: description || null }
-                : {}),
-            is_deleted: false
-        };
-
-        const writeQuery = archivedMatch
-            ? supabase.from('job').update(payload).eq('jobcode', archivedMatch.jobcode)
-            : supabase.from('job').insert(payload);
-
-        const { data, error } = await writeQuery.select('*').single();
-
-        if (error) {
-            if (error.code === '23505') {
-                return res.status(409).json({ error: 'Duplicate job code or title.' });
-            }
-            throw error;
-        }
+        if (error) throw error;
 
         return res.status(201).json({
             job: {
@@ -2710,13 +2637,24 @@ router.post('/jobs', requireAuth, requireJobRight('add-job'), async (req, res) =
             message: 'Job created successfully.'
         });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({ error: 'Duplicate job code or title.' });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error creating job:', err.message);
         return res.status(500).json({ error: 'Failed to create job record.' });
     }
 });
 
-// 3. Edit job definition (supports PUT and PATCH)
+// 3. Edit job definition (Transaction-scoped audit RPC)
 const handleUpdateJob = async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const targetCode = normalizeJobCode(req.params.jobcode);
     const jobcode = normalizeJobCode(req.body.job_code ?? req.body.jobcode ?? targetCode);
     const title = normalizeJobText(req.body.title ?? req.body.jobtitle ?? req.body.jobdesc);
@@ -2767,28 +2705,14 @@ const handleUpdateJob = async (req, res) => {
             });
         }
 
-        const updatePayload = {
-            jobcode,
-            jobdesc: title,
-            ...(req.body.grade !== undefined ? { grade: description || null } : {}),
-            ...(req.body.description !== undefined && req.body.grade === undefined
-                ? { description: description || null }
-                : {})
-        };
+        const { data, error } = await supabase.rpc('rpc_update_job', {
+            p_actor_user_id: actorUserId,
+            p_target_jobcode: current.jobcode,
+            p_jobcode: jobcode,
+            p_jobdesc: title
+        });
 
-        const { data, error } = await supabase
-            .from('job')
-            .update(updatePayload)
-            .eq('jobcode', current.jobcode)
-            .select('*')
-            .single();
-
-        if (error) {
-            if (error.code === '23505') {
-                return res.status(409).json({ error: 'Duplicate job code or title.' });
-            }
-            throw error;
-        }
+        if (error) throw error;
 
         return res.json({
             job: {
@@ -2800,6 +2724,12 @@ const handleUpdateJob = async (req, res) => {
             message: 'Job updated successfully.'
         });
     } catch (err) {
+        if (err?.code === '23505') {
+            return res.status(409).json({ error: 'Duplicate job code or title.' });
+        }
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating job:', err.message);
         return res.status(500).json({ error: 'Failed to update job record.' });
     }
@@ -2808,8 +2738,13 @@ const handleUpdateJob = async (req, res) => {
 router.put('/jobs/:jobcode', requireAuth, requireJobRight('edit-job'), handleUpdateJob);
 router.patch('/jobs/:jobcode', requireAuth, requireJobRight('edit-job'), handleUpdateJob);
 
-// 4. Soft-delete (archive) job — blocked if active employees are assigned to it
+// 4. Soft-delete (archive) job (Transaction-scoped audit RPC)
 router.delete('/jobs/:jobcode', requireAuth, requireJobRight('delete-job'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const targetCode = normalizeJobCode(req.params.jobcode);
 
     try {
@@ -2824,7 +2759,6 @@ router.delete('/jobs/:jobcode', requireAuth, requireJobRight('delete-job'), asyn
             return res.status(404).json({ error: 'Job not found.' });
         }
 
-        // Requirement 2: Block if assigned to active employees
         const { count: activeEmpCount, error: empErr } = await supabase
             .from('employee')
             .select('empno', { count: 'exact', head: true })
@@ -2840,12 +2774,10 @@ router.delete('/jobs/:jobcode', requireAuth, requireJobRight('delete-job'), asyn
             });
         }
 
-        const { data, error } = await supabase
-            .from('job')
-            .update({ is_deleted: true })
-            .eq('jobcode', jobRow.jobcode)
-            .select('*')
-            .single();
+        const { data, error } = await supabase.rpc('rpc_soft_delete_job', {
+            p_actor_user_id: actorUserId,
+            p_jobcode: jobRow.jobcode
+        });
 
         if (error) throw error;
 
@@ -2854,13 +2786,21 @@ router.delete('/jobs/:jobcode', requireAuth, requireJobRight('delete-job'), asyn
             message: 'Job archived successfully.'
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error archiving job:', err.message);
         return res.status(500).json({ error: 'Failed to archive job record.' });
     }
 });
 
-// 5. Restore archived job so it reappears in employee assignment dropdowns
+// 5. Restore archived job (Transaction-scoped audit RPC)
 router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     const targetCode = normalizeJobCode(req.params.jobcode);
 
     try {
@@ -2878,12 +2818,10 @@ router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'),
             return res.status(400).json({ error: 'Job is already active.' });
         }
 
-        const { data, error } = await supabase
-            .from('job')
-            .update({ is_deleted: false })
-            .eq('jobcode', jobRow.jobcode)
-            .select('*')
-            .single();
+        const { data, error } = await supabase.rpc('rpc_restore_job', {
+            p_actor_user_id: actorUserId,
+            p_jobcode: jobRow.jobcode
+        });
 
         if (error) throw error;
 
@@ -2897,6 +2835,9 @@ router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'),
             message: 'Job restored successfully.'
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error restoring job:', err.message);
         return res.status(500).json({ error: 'Failed to restore job record.' });
     }
