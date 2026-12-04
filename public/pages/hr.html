@@ -772,6 +772,30 @@ function renderEmployeesTable(query) {
         const firstName = emp.firstname || emp.first_name || '—';
         const lastName = emp.lastname || emp.last_name || '—';
         const fullName = emp.empname || `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || empNo;
+<<<<<<< Updated upstream
+=======
+
+        const deptCode = emp.active_deptcode || emp.deptcode || emp.dept_code || '';
+        const deptObj = departmentsData.find(d => String(d.deptcode || '').trim().toUpperCase() === String(deptCode).trim().toUpperCase());
+        const deptName = emp.active_deptname || emp.deptname || (deptObj ? deptObj.deptname : '');
+        const deptDisplay = deptCode
+            ? (deptName && deptName !== deptCode ? `${deptCode} — ${deptName}` : deptCode)
+            : 'Unassigned';
+
+        const jobCode = emp.active_jobcode || emp.jobcode || emp.job_code || '';
+        const jobObj = jobsData.find(j => String(j.jobcode || j.code || '').trim().toUpperCase() === String(jobCode).trim().toUpperCase());
+        const jobDesc = emp.active_jobdesc || emp.jobdesc || (jobObj ? (jobObj.jobdesc || jobObj.description) : '');
+        const jobDisplay = jobCode
+            ? (jobDesc && jobDesc !== jobCode ? `${jobCode} — ${jobDesc}` : jobCode)
+            : 'Unassigned';
+
+        const linkedUser = emp.linked_username || emp.username || emp.user_email || emp.email || '';
+        const linkedUserDisplay = linkedUser
+            ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium rounded bg-indigo-50 text-indigo-700"><i class="fa-solid fa-user-check text-[10px]"></i> ${escapeHtml(linkedUser)}</span>`
+            : `<span class="text-xs text-gray-400 italic">None</span>`;
+
+        const canViewHistory = emp.actions ? Boolean(emp.actions.view_history) : true;
+>>>>>>> Stashed changes
         const canEdit = emp.actions ? Boolean(emp.actions.edit) : !isArchived;
         const canDelete = emp.actions ? Boolean(emp.actions.delete) : !isArchived;
         const canRestore = emp.actions ? Boolean(emp.actions.restore) : isArchived;
@@ -791,7 +815,7 @@ function renderEmployeesTable(query) {
                 </td>
                <td class="py-4 px-6 text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
-                        <button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>
+                        ${canViewHistory ? `<button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>` : ''}
                         ${canEdit ? `<button type="button" onclick="openEditEmployeeModal('${escapeHtml(empNo)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>` : ''}
                         ${canDelete ? `<button type="button" onclick="softDeleteEmployee('${escapeHtml(empNo)}', '${escapeHtml(fullName)}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete Employee"><i class="fa-regular fa-trash-can"></i></button>` : ''}
                         ${canRestore ? `<button type="button" onclick="restoreEmployee('${escapeHtml(empNo)}', '${escapeHtml(fullName)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100" title="Restore Employee">Restore</button>` : ''}
