@@ -134,30 +134,38 @@
                 <p class="text-xs text-gray-500">Manage transactions, track revenue and monitor sales performance.</p>
             </div>
             <div class="flex items-center gap-6">
-                <!-- Figma Filter Tabs -->
+                <!-- Status Filter Tabs -->
                 <div class="filter-tabs">
                     <button class="tab-btn active" onclick="switchTab('all', event)">All</button>
-                    <button class="tab-btn" onclick="switchTab('active', event)">Active</button>
-                    <button class="tab-btn" onclick="switchTab('inactive', event)">Inactive</button>
-                    <button class="tab-btn" onclick="switchTab('pending', event)">Pending</button>
+                    <button class="tab-btn" onclick="switchTab('paid', event)">Paid</button>
+                    <button class="tab-btn" onclick="switchTab('partially paid', event)">Partially Paid</button>
+                    <button class="tab-btn" onclick="switchTab('unpaid', event)">Unpaid</button>
+                    <button class="tab-btn" onclick="switchTab('deleted', event)">Deleted</button>
                 </div>
-<span id="headerRoleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
+                <span id="headerRoleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
             </div>
         </header>
 
         <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
 
             <!-- Table Controls Toolbar -->
-            <div class="flex justify-between items-center gap-3">
-                <button class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                    <i class="fa-solid fa-filter"></i> Filter
-                </button>
+            <div class="flex flex-wrap justify-between items-center gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-2 bg-white border border-gray-300 text-gray-700 font-semibold text-xs rounded-md shadow-sm flex items-center gap-2">
+                        <i class="fa-solid fa-calendar-days"></i> Date Range:
+                    </span>
+                    <input type="date" id="startDateInput" onchange="filterSales()" aria-label="Start Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <span class="text-xs text-gray-400">to</span>
+                    <input type="date" id="endDateInput" onchange="filterSales()" aria-label="End Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                    <button type="button" onclick="resetDateFilters()" class="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium text-xs rounded-md border border-gray-300 transition">Clear</button>
+                </div>
                 
                 <div class="flex items-center gap-3">
                     <div class="relative">
-                        <input type="text" id="searchInput" onkeyup="filterSales()" placeholder="Search sales..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                        <input type="text" id="searchInput" onkeyup="filterSales()" placeholder="Search trans #, customer, salesperson..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
                     </div>
-                    <button onclick="openNewSaleModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                    <!-- Hidden by default; revealed only if user has sales:add-sale -->
+                    <button id="addSaleBtn" onclick="openNewSaleModal()" class="hidden px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition items-center gap-2">
                         <i class="fa-solid fa-plus"></i> Add Sale
                     </button>
                     <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
@@ -177,15 +185,16 @@
                                 <th class="py-3.5 px-6">Trans No</th>
                                 <th class="py-3.5 px-6">Sales Date</th>
                                 <th class="py-3.5 px-6">Customer</th>
-                                <th class="py-3.5 px-6">Employee</th>
+                                <th class="py-3.5 px-6">Salesperson</th>
+                                <th class="py-3.5 px-6">Total Amount</th>
+                                <th class="py-3.5 px-6">Balance Due</th>
                                 <th class="py-3.5 px-6">Status</th>
-                                <th class="py-3.5 px-6">Total</th>
                                 <th class="py-3.5 px-6 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="salesTableBody" class="divide-y divide-gray-100 text-sm">
                             <tr>
-                                <td colspan="7" class="py-6 text-center text-gray-400">Loading sales records...</td>
+                                <td colspan="8" class="py-6 text-center text-gray-400">Loading sales records...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -193,7 +202,7 @@
 
                 <!-- Table Footer Pagination Bar -->
                 <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="paginationInfo">Showing 1â€“3 of 3</span>
+                    <span id="paginationInfo">Showing 0 of 0</span>
                     <div class="pagination-controls flex items-center gap-2">
                         <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
                         <span class="font-medium text-gray-700">Page 1 of 1</span>
@@ -214,15 +223,19 @@
             </div>
             <form id="newSaleForm" onsubmit="handleCreateSale(event)" class="p-6 space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Customer</label>
+                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Transaction Number (Auto-Assigned)</label>
+                    <input type="text" id="nextTransNoPreview" readonly class="w-full px-3 py-2 text-sm font-mono font-semibold text-blue-700 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed" value="SO-2026-0001">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Customer (Active Only)</label>
                     <select id="custnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">Select Customer...</option>
                     </select>
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Employee (Sales Agent)</label>
+                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Salesperson (Active Only)</label>
                     <select id="empnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="">Select Employee...</option>
+                        <option value="">Select Salesperson...</option>
                     </select>
                 </div>
                 <div>
@@ -248,9 +261,11 @@
     <script>
         let salesData = [];
         let currentFilterTab = 'all';
+        let canAddSale = false;
 
         document.addEventListener('DOMContentLoaded', async () => {
             await checkSession();
+            await checkSalesAddPermission();
             await fetchSalesRecords();
             
             document.getElementById('refreshBtn').addEventListener('click', async () => {
@@ -262,50 +277,92 @@
         });
 
         async function checkSession() {
-    try {
-        const response = await fetch('/api/dashboard', { credentials: 'include' });
-        if (!response.ok) {
-            const errBody = await response.json().catch(() => ({}));
-            if (response.status === 401 && errBody && errBody.code === 'ROLE_CHANGED') {
-                const msg = errBody.error || 'Your role has changed. Please log in again.';
-                if (typeof handleRoleChangedRedirect === 'function') {
-                    handleRoleChangedRedirect(msg, 4);
-                } else {
-                    try { sessionStorage.setItem('reloginNotice', msg); } catch (_) {}
-                    if (window.AppDialog && typeof window.AppDialog.alert === 'function') {
-                        await window.AppDialog.alert(msg, 'Session Stopped');
+            try {
+                const response = await fetch('/api/dashboard', { credentials: 'include' });
+                if (!response.ok) {
+                    const errBody = await response.json().catch(() => ({}));
+                    if (response.status === 401 && errBody && errBody.code === 'ROLE_CHANGED') {
+                        const msg = errBody.error || 'Your role has changed. Please log in again.';
+                        if (typeof handleRoleChangedRedirect === 'function') {
+                            handleRoleChangedRedirect(msg, 4);
+                        } else {
+                            try { sessionStorage.setItem('reloginNotice', msg); } catch (_) {}
+                            if (window.AppDialog && typeof window.AppDialog.alert === 'function') {
+                                await window.AppDialog.alert(msg, 'Session Stopped');
+                            }
+                            window.location.href = '/login.html';
+                        }
+                        return;
                     }
                     window.location.href = '/login.html';
+                    return;
                 }
-                return;
+                const data = await response.json();
+                const sessionData = data.userSessionData || {};
+                const firstName = sessionData.firstName || sessionData.first_name || '';
+                const lastName = sessionData.lastName || sessionData.last_name || '';
+                const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : (sessionData.email || 'User');
+                document.getElementById('userProfileInfo').innerText = fullName;
+
+                const rawRole = String(sessionData.roleId ?? sessionData.role_id ?? '').toLowerCase();
+                const roleLabel = (rawRole === '1' || rawRole === 'superadmin')
+                    ? 'Superadmin'
+                    : (rawRole === '2' || rawRole === 'admin')
+                        ? 'Admin'
+                        : 'User';
+
+                const headerBadge = document.getElementById('headerRoleBadge');
+                if (headerBadge) headerBadge.textContent = roleLabel;
+                document.querySelectorAll('.role').forEach((el) => {
+                    el.textContent = roleLabel;
+                });
+            } catch (err) {
+                console.error('Session check failed:', err);
+                window.location.href = '/login.html';
             }
-            window.location.href = '/login.html';
-            return;
         }
-        const data = await response.json();
-        const sessionData = data.userSessionData || {};
-        const firstName = sessionData.firstName || sessionData.first_name || '';
-        const lastName = sessionData.lastName || sessionData.last_name || '';
-        const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : (sessionData.email || 'User');
-        document.getElementById('userProfileInfo').innerText = fullName;
 
-        const rawRole = String(sessionData.roleId ?? sessionData.role_id ?? '').toLowerCase();
-        const roleLabel = (rawRole === '1' || rawRole === 'superadmin')
-            ? 'Superadmin'
-            : (rawRole === '2' || rawRole === 'admin')
-                ? 'Admin'
-                : 'User';
+        // Enforce Sales: Add permission on UI (viewing sales requires no special permission)
+        async function checkSalesAddPermission() {
+            const addSaleBtn = document.getElementById('addSaleBtn');
+            if (!addSaleBtn) return;
 
-        const headerBadge = document.getElementById('headerRoleBadge');
-        if (headerBadge) headerBadge.textContent = roleLabel;
-        document.querySelectorAll('.role').forEach((el) => {
-            el.textContent = roleLabel;
-        });
-    } catch (err) {
-        console.error('Session check failed:', err);
-        window.location.href = '/login.html';
-    }
-}
+            try {
+                const res = await fetch('/api/admin/my-rights', { credentials: 'include' });
+                if (!res.ok) return;
+
+                const data = await res.json();
+                canAddSale = Boolean(data.isAdmin) || (data.rights || []).some(
+                    r => r.module_name === 'sales' && r.action_key === 'add-sale'
+                );
+
+                if (canAddSale) {
+                    addSaleBtn.classList.remove('hidden');
+                    addSaleBtn.classList.add('flex');
+                } else {
+                    addSaleBtn.classList.add('hidden');
+                    addSaleBtn.classList.remove('flex');
+                }
+            } catch (err) {
+                console.error('Error checking sales add permission:', err);
+            }
+        }
+
+        function computeNextTransNoPreview() {
+            const year = new Date().getFullYear();
+            const prefix = `SO-${year}-`;
+            let maxSeq = 0;
+
+            (salesData || []).forEach(s => {
+                const t = String(s.transno || '');
+                if (t.startsWith(prefix)) {
+                    const num = parseInt(t.split('-')[2], 10);
+                    if (!isNaN(num) && num > maxSeq) maxSeq = num;
+                }
+            });
+
+            return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+        }
 
         async function fetchSalesRecords() {
             const errorContainer = document.getElementById('errorContainer');
@@ -333,26 +390,25 @@
             }
 
             if (!Array.isArray(sales) || sales.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No sales transactions found.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-gray-400">No sales transactions found.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = sales.map(sale => {
-                const status = sale.status || 'Active';
-                const isInactive = status === 'Inactive' || status === 'Deleted' || status === 'inactive';
-                const isPending = status === 'Pending';
+                const status = sale.status || 'Paid';
+                const statusLower = status.toLowerCase();
 
                 let statusBadge = 'bg-green-100 text-green-700';
-                let statusText = 'Active';
-                if (isInactive) {
+                if (statusLower === 'deleted' || statusLower === 'inactive') {
                     statusBadge = 'bg-red-100 text-red-700';
-                    statusText = 'Inactive';
-                } else if (isPending) {
+                } else if (statusLower === 'partially paid' || statusLower === 'pending') {
                     statusBadge = 'bg-amber-100 text-amber-800';
-                    statusText = 'Pending';
+                } else if (statusLower === 'unpaid') {
+                    statusBadge = 'bg-orange-100 text-orange-700';
                 }
 
-                const total = Number(sale.totalSales || sale.total || 0).toFixed(2);
+                const totalAmount = Number(sale.totalAmount ?? sale.totalSales ?? sale.total ?? 0).toFixed(2);
+                const balanceDue = Number(sale.balanceDue ?? 0).toFixed(2);
 
                 return `
                     <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
@@ -360,15 +416,16 @@
                         <td class="py-4 px-6 text-gray-600 font-mono text-xs align-middle">${escapeHtml(sale.salesdate || sale.date || '')}</td>
                         <td class="py-4 px-6 text-gray-900 font-medium align-middle">${escapeHtml(sale.customerName || '')} <span class="text-xs text-gray-400">(${escapeHtml(sale.custno)})</span></td>
                         <td class="py-4 px-6 text-gray-800 align-middle">${escapeHtml(sale.employeeName || '')} <span class="text-xs text-gray-400">(${escapeHtml(sale.empno)})</span></td>
+                        <td class="py-4 px-6 font-mono text-xs font-semibold text-gray-900 align-middle">${totalAmount}</td>
+                        <td class="py-4 px-6 font-mono text-xs font-semibold ${Number(balanceDue) > 0 ? 'text-amber-700' : 'text-gray-600'} align-middle">${balanceDue}</td>
                         <td class="py-4 px-6 align-middle">
                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${statusBadge}">
-                                <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${statusText}
+                                <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(status)}
                             </span>
                         </td>
-                        <td class="py-4 px-6 font-mono text-xs font-semibold text-gray-900 align-middle">${total}</td>
                         <td class="py-4 px-6 text-right align-middle">
                             <div class="inline-flex items-center gap-2 justify-end">
-                                <button onclick="await AppDialog.alert('Viewing details for transaction ${escapeHtml(sale.transno)}')" class="details-btn-pill">Details</button>
+                                <button onclick="AppDialog.alert('Viewing details for transaction ${escapeHtml(sale.transno)}')" class="details-btn-pill">Details</button>
                                 <button onclick="openEditSale('${escapeHtml(sale.transno)}')" class="action-icon-btn" title="Edit">
                                     <i class="fa-regular fa-pen-to-square"></i>
                                 </button>
@@ -383,24 +440,36 @@
         }
 
         function filterSales() {
-            const query = document.getElementById('searchInput').value.toLowerCase();
+            const query = document.getElementById('searchInput').value.toLowerCase().trim();
+            const startDate = document.getElementById('startDateInput')?.value || '';
+            const endDate = document.getElementById('endDateInput')?.value || '';
             
             let filtered = salesData.filter(s => {
                 const transno = String(s.transno || '').toLowerCase();
                 const cust = String(s.customerName || s.custno || '').toLowerCase();
                 const emp = String(s.employeeName || s.empno || '').toLowerCase();
-                return transno.includes(query) || cust.includes(query) || emp.includes(query);
+                const matchesKeyword = !query || transno.includes(query) || cust.includes(query) || emp.includes(query);
+
+                const saleDate = String(s.salesdate || s.date || '').slice(0, 10);
+                const matchesStart = !startDate || (saleDate && saleDate >= startDate);
+                const matchesEnd = !endDate || (saleDate && saleDate <= endDate);
+
+                return matchesKeyword && matchesStart && matchesEnd;
             });
 
-            if (currentFilterTab === 'active') {
-                filtered = filtered.filter(s => (s.status || 'Active').toLowerCase() === 'active' || (s.status || '').toLowerCase() === 'completed');
-            } else if (currentFilterTab === 'inactive') {
-                filtered = filtered.filter(s => (s.status || '').toLowerCase() === 'inactive' || (s.status || '').toLowerCase() === 'deleted');
-            } else if (currentFilterTab === 'pending') {
-                filtered = filtered.filter(s => (s.status || '').toLowerCase() === 'pending');
+            if (currentFilterTab !== 'all') {
+                filtered = filtered.filter(s => String(s.status || '').toLowerCase() === currentFilterTab);
             }
 
             renderSalesTable(filtered);
+        }
+
+        function resetDateFilters() {
+            const startInput = document.getElementById('startDateInput');
+            const endInput = document.getElementById('endDateInput');
+            if (startInput) startInput.value = '';
+            if (endInput) endInput.value = '';
+            filterSales();
         }
 
         function switchTab(tab, event) {
@@ -413,9 +482,12 @@
         }
 
         async function openNewSaleModal() {
+            if (!canAddSale) return;
+
             document.getElementById('newSaleModal').classList.remove('hidden');
             document.getElementById('newSaleModal').classList.add('flex');
             document.getElementById('modalError').innerText = '';
+            document.getElementById('nextTransNoPreview').value = computeNextTransNoPreview();
             
             try {
                 const res = await fetch('/api/admin/sales/options', { credentials: 'include' });
@@ -424,15 +496,15 @@
 
                 const custSelect = document.getElementById('custnoSelect');
                 custSelect.innerHTML = '<option value="">Select Customer...</option>' + 
-                    (data.customers || []).map(c => `<option value="${c.custno}">${c.custname} (${c.custno})</option>`).join('');
+                    (data.customers || []).map(c => `<option value="${escapeHtml(c.custno)}">${escapeHtml(c.custname)} (${escapeHtml(c.custno)})</option>`).join('');
 
                 const empSelect = document.getElementById('empnoSelect');
-                empSelect.innerHTML = '<option value="">Select Employee...</option>' + 
-                    (data.employees || []).map(e => `<option value="${e.empno}">${e.empname} (${e.empno})</option>`).join('');
+                empSelect.innerHTML = '<option value="">Select Salesperson...</option>' + 
+                    (data.employees || []).map(e => `<option value="${escapeHtml(e.empno)}">${escapeHtml(e.empname)} (${escapeHtml(e.empno)})</option>`).join('');
 
                 const productSelect = document.getElementById('prodcodeSelect');
                 productSelect.innerHTML = '<option value="">Select Product...</option>' +
-                    (data.products || []).map(p => `<option value="${escapeHtml(p.prodcode)}">${escapeHtml(p.prodcode)} - ${escapeHtml(p.description || '')}</option>`).join('');
+                    (data.products || []).map(p => `<option value="${escapeHtml(p.prodcode)}">${escapeHtml(p.prodcode)}${p.unitprice ? ' - ' + Number(p.unitprice).toFixed(2) : ''}</option>`).join('');
             } catch (err) {
                 document.getElementById('modalError').innerText = 'Could not load form options: ' + err.message;
             }
@@ -446,6 +518,8 @@
 
         async function handleCreateSale(e) {
             e.preventDefault();
+            if (!canAddSale) return;
+
             const modalError = document.getElementById('modalError');
             modalError.innerText = '';
 
@@ -471,7 +545,7 @@
                 if (!res.ok) throw new Error(data.error || 'Failed to create sale.');
 
                 closeNewSaleModal();
-                fetchSalesRecords();
+                await fetchSalesRecords();
             } catch (err) {
                 modalError.innerText = err.message;
             }
@@ -497,7 +571,7 @@
         }
 
         function escapeHtml(str) {
-            return (str || '').replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+            return String(str || '').replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
         }
 
         document.getElementById('logoutBtn').addEventListener('click', async (e) => {
@@ -515,4 +589,3 @@
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
-
