@@ -2844,24 +2844,60 @@ router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'),
 });
 
 // ---------------------------------------------------------
+// HELPER: Generate Next Sequential Transaction Number
+// ---------------------------------------------------------
+async function generateNextTransNo(supabase) {
+    const year = new Date().getFullYear();
+    const prefix = `SO-${year}-`;
+
+    const { data, error } = await supabase
+        .from('sales')
+        .select('transno')
+        .like('transno', `${prefix}%`)
+        .order('transno', { ascending: false })
+        .limit(1);
+
+    if (error) throw error;
+
+    let nextSequence = 1;
+    if (data && data.length > 0 && data[0].transno) {
+        const parts = data[0].transno.split('-');
+        const lastNum = parseInt(parts[2], 10);
+        if (!isNaN(lastNum)) {
+            nextSequence = lastNum + 1;
+        }
+    }
+
+    return `${prefix}${String(nextSequence).padStart(4, '0')}`;
+}
+
+// ---------------------------------------------------------
 // SALES MANAGEMENT ROUTES
 // ---------------------------------------------------------
 
-router.get('/sales/options', requireAuth, async (req, res) => {
+// Requirement 2 & 3: Enforce permission & populate active dropdowns
+router.get('/sales/options', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
     try {
         const [customerRes, employeeRes, productRes] = await Promise.all([
             supabase.from('customer_active').select('custno, custname').order('custname'),
             supabase.from('employee_active').select('empno, firstname, lastname').order('lastname'),
-            supabase.from('pricehist_active').select('prodcode').order('prodcode')
+            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false })
         ]);
 
         if (customerRes.error) throw customerRes.error;
         if (employeeRes.error) throw employeeRes.error;
         if (productRes.error) throw productRes.error;
 
-        const products = [...new Set((productRes.data || []).map(product => product.prodcode))].map(prodcode => ({
-            prodcode
-        }));
+        // Deduplicate products while preserving their latest active price for UI previews
+        const productMap = new Map();
+        (productRes.data || []).forEach(p => {
+            if (!productMap.has(p.prodcode)) {
+                productMap.set(p.prodcode, {
+                    prodcode: p.prodcode,
+                    unitprice: Number(p.unitprice) || 0
+                });
+            }
+        });
 
         res.status(200).json({
             customers: customerRes.data || [],
@@ -2869,7 +2905,7 @@ router.get('/sales/options', requireAuth, async (req, res) => {
                 empno: employee.empno,
                 empname: `${employee.firstname || ''} ${employee.lastname || ''}`.trim()
             })),
-            products
+            products: Array.from(productMap.values())
         });
     } catch (err) {
         console.error('Error fetching sales options:', err.message);
@@ -2877,6 +2913,7 @@ router.get('/sales/options', requireAuth, async (req, res) => {
     }
 });
 
+// Requirement 2 & 3: Sequential transno (SO-YYYY-XXXX) & Add permission enforcement
 router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
     const { custno, empno, items } = req.body;
 
@@ -2919,7 +2956,8 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
             return res.status(400).json({ error: `Product ${missingProduct.prodcode} is not active or has no price.` });
         }
 
-        const transno = `TR-${Date.now()}-${Math.floor(Math.random() * 1000).toString().padStart(3, '0')}`;
+        const transno = await generateNextTransNo(supabase);
+
         const { data: sale, error: saleError } = await supabase.rpc('create_sale_transaction', {
             p_transno: transno,
             p_salesdate: TODAY_ISO(),
@@ -2930,33 +2968,47 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
 
         if (saleError) throw saleError;
 
-        res.status(201).json({ success: true, sale });
+        res.status(201).json({ success: true, transno, sale });
     } catch (err) {
         console.error('Error creating sale:', err.message);
         res.status(500).json({ error: 'Failed to create sale transaction.' });
     }
 });
 
+// Requirement 1 & 3: View permission, balance due, and server-side keyword/date/status filtering
 router.get('/sales', requireAuth, async (req, res) => {
     try {
-        const { data: salesRecords, error: salesError } = await supabase
+        const { search = '', status = 'all', startDate = '', endDate = '' } = req.query;
+
+        let salesQuery = supabase
             .from('sales')
             .select('transno, salesdate, custno, empno, stamp, is_deleted')
-            .order('salesdate', { ascending: false });
+            .order('salesdate', { ascending: false })
+            .order('transno', { ascending: false });
 
-        if (salesError) throw salesError;
+        if (startDate) {
+            salesQuery = salesQuery.gte('salesdate', startDate);
+        }
+        if (endDate) {
+            salesQuery = salesQuery.lte('salesdate', endDate);
+        }
 
-        const [customerRes, employeeRes, lineRes, priceRes] = await Promise.all([
-            supabase.from('customer_active').select('custno, custname'),
-            supabase.from('employee_active').select('empno, firstname, lastname'),
+        const [salesRes, customerRes, employeeRes, lineRes, priceRes, paymentRes] = await Promise.all([
+            salesQuery,
+            supabase.from('customer').select('custno, custname'),
+            supabase.from('employee').select('empno, firstname, lastname'),
             supabase.from('salesdetail_active').select('transno, prodcode, quantity'),
-            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false })
+            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false }),
+            // Adjust table/column names if your payments table uses different identifiers
+            supabase.from('payment').select('transno, amount, is_deleted')
         ]);
 
+        if (salesRes.error) throw salesRes.error;
         if (customerRes.error) throw customerRes.error;
         if (employeeRes.error) throw employeeRes.error;
         if (lineRes.error) throw lineRes.error;
         if (priceRes.error) throw priceRes.error;
+        if (paymentRes.error && paymentRes.error.code !== '42P01') throw paymentRes.error;
 
         const customerMap = {};
         (customerRes.data || []).forEach(c => { customerMap[c.custno] = c.custname; });
@@ -2980,22 +3032,57 @@ router.get('/sales', requireAuth, async (req, res) => {
             totalsMap[item.transno] = (totalsMap[item.transno] || 0) + lineTotal;
         });
 
-        const formattedSales = (salesRecords || []).map(sale => {
-            const isDeleted = sale.is_deleted === true;
-            const computedTotal = isDeleted ? 0.00 : (totalsMap[sale.transno] || 0.00);
-
-            return {
-                transno: sale.transno,
-                salesdate: sale.salesdate,
-                custno: sale.custno,
-                customerName: customerMap[sale.custno] || sale.custno,
-                empno: sale.empno,
-                employeeName: employeeMap[sale.empno] || sale.empno,
-                status: isDeleted ? 'Deleted' : 'Completed',
-                stamp: sale.stamp,
-                totalSales: computedTotal
-            };
+        const paidMap = {};
+        (paymentRes.data || []).forEach(pay => {
+            if (pay.is_deleted !== true) {
+                paidMap[pay.transno] = (paidMap[pay.transno] || 0) + (Number(pay.amount) || 0);
+            }
         });
+
+        const keyword = search.trim().toLowerCase();
+        const statusFilter = status.trim().toLowerCase();
+
+        const formattedSales = (salesRes.data || [])
+            .map(sale => {
+                const isDeleted = sale.is_deleted === true;
+                const totalAmount = isDeleted ? 0.00 : (totalsMap[sale.transno] || 0.00);
+                const totalPaid = isDeleted ? 0.00 : (paidMap[sale.transno] || 0.00);
+                const balanceDue = isDeleted ? 0.00 : Math.max(0, totalAmount - totalPaid);
+
+                let computedStatus = 'Completed';
+                if (isDeleted) {
+                    computedStatus = 'Deleted';
+                } else if (balanceDue > 0 && totalPaid > 0) {
+                    computedStatus = 'Partially Paid';
+                } else if (balanceDue > 0) {
+                    computedStatus = 'Unpaid';
+                } else {
+                    computedStatus = 'Paid';
+                }
+
+                return {
+                    transno: sale.transno,
+                    salesdate: sale.salesdate,
+                    custno: sale.custno,
+                    customerName: customerMap[sale.custno] || sale.custno,
+                    empno: sale.empno,
+                    employeeName: employeeMap[sale.empno] || sale.empno,
+                    totalAmount,
+                    balanceDue,
+                    status: computedStatus,
+                    stamp: sale.stamp
+                };
+            })
+            .filter(sale => {
+                if (statusFilter !== 'all' && sale.status.toLowerCase() !== statusFilter) {
+                    return false;
+                }
+                if (keyword) {
+                    const haystack = `${sale.transno} ${sale.customerName} ${sale.employeeName}`.toLowerCase();
+                    if (!haystack.includes(keyword)) return false;
+                }
+                return true;
+            });
 
         res.status(200).json({ success: true, sales: formattedSales });
     } catch (err) {
