@@ -54,9 +54,6 @@
 .hr-history-card {
     max-width: 768px !important;
 }
-.hr-history-card {
-    max-width: 768px !important;
-}
 
 .admin-layout #historyModal .border-b #toggleHistoryFormBtn {
     width: auto !important;
@@ -85,8 +82,6 @@
 .admin-layout #historyModal #saveJobHistoryBtn:hover {
     background-color: #1d4ed8 !important;
 }
-
-
 </style>
 </head>
 <body class="admin-layout flex h-screen w-full overflow-hidden bg-[#F4F6F9]">
@@ -244,7 +239,7 @@
         </div>
     </div>
 
-<!-- Create / Edit Employee Centered Popup Modal -->
+    <!-- Create / Edit Employee Centered Popup Modal -->
     <div id="employeeModal" onclick="if (event.target === this) closeEmployeeModal()" class="hr-modal-backdrop">
         <div role="dialog" aria-modal="true" aria-labelledby="employeeModalTitle" class="hr-modal-card" style="max-width: 520px !important;">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -414,7 +409,7 @@
         </div>
     </div>
 
-<!-- Job History Centered Popup Modal -->
+    <!-- Job History Centered Popup Modal -->
     <div id="historyModal" onclick="if (event.target === this) closeHistory()" class="hr-modal-backdrop">
         <div class="hr-modal-card hr-history-card">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
@@ -764,38 +759,18 @@ function renderEmployeesTable(query) {
         return;
     }
 
-    tbody.innerHTML = filtered.map(emp => {
+   tbody.innerHTML = filtered.map(emp => {
         const isArchived = Boolean(emp.is_deleted || emp.status === 'Archived');
         const isInactive = Boolean(emp.sepdate || emp.is_deleted || emp.status === 'Inactive' || emp.status === 'Archived' || emp.status === 'Separated');
         const statusLabel = emp.status || (emp.is_deleted ? 'Archived' : emp.sepdate ? 'Separated' : 'Active');
-        const empNo = emp.empno || emp.id || '';
+        const empNo = String(emp.empno || emp.id || '').trim();
         const firstName = emp.firstname || emp.first_name || '—';
         const lastName = emp.lastname || emp.last_name || '—';
         const fullName = emp.empname || `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || empNo;
-<<<<<<< Updated upstream
-=======
 
-        const deptCode = emp.active_deptcode || emp.deptcode || emp.dept_code || '';
-        const deptObj = departmentsData.find(d => String(d.deptcode || '').trim().toUpperCase() === String(deptCode).trim().toUpperCase());
-        const deptName = emp.active_deptname || emp.deptname || (deptObj ? deptObj.deptname : '');
-        const deptDisplay = deptCode
-            ? (deptName && deptName !== deptCode ? `${deptCode} — ${deptName}` : deptCode)
-            : 'Unassigned';
-
-        const jobCode = emp.active_jobcode || emp.jobcode || emp.job_code || '';
-        const jobObj = jobsData.find(j => String(j.jobcode || j.code || '').trim().toUpperCase() === String(jobCode).trim().toUpperCase());
-        const jobDesc = emp.active_jobdesc || emp.jobdesc || (jobObj ? (jobObj.jobdesc || jobObj.description) : '');
-        const jobDisplay = jobCode
-            ? (jobDesc && jobDesc !== jobCode ? `${jobCode} — ${jobDesc}` : jobCode)
-            : 'Unassigned';
-
-        const linkedUser = emp.linked_username || emp.username || emp.user_email || emp.email || '';
-        const linkedUserDisplay = linkedUser
-            ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium rounded bg-indigo-50 text-indigo-700"><i class="fa-solid fa-user-check text-[10px]"></i> ${escapeHtml(linkedUser)}</span>`
-            : `<span class="text-xs text-gray-400 italic">None</span>`;
-
-        const canViewHistory = emp.actions ? Boolean(emp.actions.view_history) : true;
->>>>>>> Stashed changes
+        const canViewHistory =
+            emp.actions?.view_history !== false &&
+            emp.actions?.viewHistory !== false;
         const canEdit = emp.actions ? Boolean(emp.actions.edit) : !isArchived;
         const canDelete = emp.actions ? Boolean(emp.actions.delete) : !isArchived;
         const canRestore = emp.actions ? Boolean(emp.actions.restore) : isArchived;
@@ -1348,6 +1323,7 @@ async function openAddModal() {
     }
     openAddEmployeeModal();
 }
+
 function populateEmployeeSelects(selectedDept = '', selectedJob = '') {
     const activeDepts = departmentsData.filter(d => !Boolean(d.is_deleted));
     document.getElementById('empDeptInput').innerHTML =
