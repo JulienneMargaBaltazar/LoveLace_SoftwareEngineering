@@ -9,7 +9,7 @@ const router = express.Router();
 const rightsModules = {
     customer: ['add-customer', 'delete-customer', 'edit-customer', 'restore-customer'],
     product: ['add-product', 'delete-product', 'edit-product', 'restore-product', 'add-price', 'edit-price', 'delete-price'],
-    'human-resources': ['add-job', 'delete-job', 'edit-job', 'add-department', 'delete-department', 'edit-department', 'add-employee', 'delete-employee', 'edit-employee', 'view-job-history', 'add-job-history', 'delete-job-history', 'edit-job-history'],
+    'human-resources': ['add-job', 'delete-job', 'edit-job', 'add-department', 'delete-department', 'edit-department', 'add-employee', 'delete-employee', 'edit-employee', 'view-job-history', 'add-job-history', 'delete-job-history', 'edit-job-history', 'view-salary'],
     sales: ['add-sale', 'edit-sale', 'delete-sale', 'add-sale-detail', 'view-sale-details', 'edit-sale-detail', 'delete-sale-detail'],
     reports: ['top-customers', 'top-products', 'all-employees', 'active-employees', 'employee-job-history', 'top-sales', 'product-master-list']
 };
@@ -2554,6 +2554,25 @@ async function requireReportRight(req, res, next) {
     if (req.session.roleId === 1 || req.session.roleId === 2) return next();
 
     try {
+        if (reportKey === 'employee-history') {
+            const { data, error } = await supabase
+                .from('user_rights')
+                .select('action_key')
+                .eq('user_id', String(req.session.userId))
+                .eq('is_allowed', true)
+                .eq('is_deleted', false)
+                .or(
+                    'and(module_name.eq.reports,action_key.eq.employee-job-history),' +
+                    'and(module_name.eq.human-resources,action_key.in.(view-job-history,view-salary))'
+                )
+                .limit(1)
+                .maybeSingle();
+
+            if (error) throw error;
+            if (!data) return res.status(403).json({ error: 'You do not have permission to view employee history.' });
+            return next();
+        }
+
         const { data, error } = await supabase
             .from('user_rights')
             .select('action_key')
@@ -2620,20 +2639,45 @@ router.get('/reports/:reportKey', requireAuth, requireReportRight, async (req, r
             if (typeof req.query.empNo !== 'string' || !req.query.empNo.trim()) {
                 return res.status(400).json({ error: 'empNo is required.' });
             }
+
+            const roleId = Number(req.session?.roleId || 0);
+            const userId = req.session?.userId ?? req.session?.user_id;
+            let canViewSalary = roleId === 1 || roleId === 2;
+
+            if (!canViewSalary && userId) {
+                const { data: rightRow, error: rightErr } = await supabase
+                    .from('user_rights')
+                    .select('action_key')
+                    .eq('user_id', String(userId))
+                    .eq('module_name', 'human-resources')
+                    .eq('action_key', 'view-salary')
+                    .eq('is_allowed', true)
+                    .eq('is_deleted', false)
+                    .limit(1)
+                    .maybeSingle();
+
+                if (rightErr) throw rightErr;
+                canViewSalary = Boolean(rightRow);
+            }
+
             const { data, error } = await supabase
-                .from('employee_job_history')
+                .from('jobhistory')
                 .select('empno, jobcode, deptcode, effdate, salary, employee:employee(empno, firstname, lastname)')
                 .eq('empno', req.query.empNo.trim())
                 .order('effdate', { ascending: false });
             if (error) throw error;
+
             records = (data || []).map(row => ({
                 empno: row.empno,
                 empName: `${row.employee?.firstname || ''} ${row.employee?.lastname || ''}`.trim(),
                 jobcode: row.jobcode,
                 deptcode: row.deptcode,
                 effdate: row.effdate,
-                salary: row.salary
+                salary: canViewSalary ? row.salary : null,
+                salaryRedacted: !canViewSalary
             }));
+
+            return res.json({ canViewSalary, records });
         } else {
             const fromDate = parseReportDate(req.query.fromDate, 'fromDate');
             const toDate = parseReportDate(req.query.toDate, 'toDate');
@@ -2978,8 +3022,9 @@ router.get('/reports/all-employees', requireAuth, async (req, res) => {
 });
 
 router.get('/reports/employee-history', requireAuth, async (req, res) => {
+
     try {
-        const { empNo } = req.query;
+        const empNo = String(req.query.empNo || '').trim();
         if (!empNo) {
             return res.status(400).json({ error: 'empno is required' });
         }
@@ -2988,35 +3033,63 @@ router.get('/reports/employee-history', requireAuth, async (req, res) => {
             .from('employee')
             .select('*')
             .eq('empno', empNo)
-            .single();
+            .maybeSingle();
 
         if (empErr) throw empErr;
+        if (!emp) {
+            return res.status(404).json({ error: `Employee "${empNo}" not found.` });
+        }
 
         const { data: history, error: histErr } = await supabase
             .from('jobhistory')
             .select('*')
             .eq('empno', empNo)
-            .eq('is_deleted', false)
             .order('effdate', { ascending: false });
 
         if (histErr) throw histErr;
 
-        const fullName = `${emp.firstname || emp.empname || ''} ${emp.lastname || ''}`.trim();
+        // Matches requireRight.js session keys (req.session.userId / req.session.user_id)
+        const userId = req.session?.userId ?? req.session?.user_id ?? req.session?.id;
+        const roleId = Number(req.session?.roleId ?? req.session?.role_id ?? 0);
 
-        const records = (history || []).map(h => ({
-            empno: emp.empno,
-            empName: fullName,
-            jobcode: h.jobcode,
-            deptcode: h.deptcode,
-            effdate: h.effdate,
-            salary: h.salary
-        }));
+        let canViewSalary = roleId === 1 || roleId === 2 || Boolean(req.session?.isSuperAdmin);
 
-        res.json({ records });
+        if (!canViewSalary && userId) {
+            const { data: rightRow, error: rightErr } = await supabase
+                .from('user_rights')
+                .select('action_key')
+                .eq('user_id', String(userId))
+                .eq('module_name', 'human-resources')
+                .eq('action_key', 'view-salary')
+                .eq('is_allowed', true)
+                .eq('is_deleted', false)
+                .limit(1)
+                .maybeSingle();
+
+            if (rightErr) throw rightErr;
+            canViewSalary = Boolean(rightRow);
+        }
+
+        const records = (history || [])
+            .filter(h => !Boolean(h.is_deleted))
+            .map(h => ({
+                empno: emp.empno,
+                jobcode: h.jobcode,
+                deptcode: h.deptcode,
+                effdate: h.effdate,
+                salary: canViewSalary ? h.salary : null,
+                salaryRedacted: !canViewSalary
+            }));
+
+        res.json({ canViewSalary, records });
     } catch (err) {
         console.error('Error in employee-history report:', err);
         res.status(500).json({ error: 'Failed to generate report.' });
     }
+    console.log('=== VIEW SALARY DEBUG ===', {
+            session: req.session,
+            user: req.user
+        });
 });
 
 router.get('/reports/top-sales', requireAuth, async (req, res) => {

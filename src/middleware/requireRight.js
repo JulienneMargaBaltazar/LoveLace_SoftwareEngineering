@@ -8,7 +8,7 @@ const hasElevatedRole = req => {
     return roleId === 1 || roleId === 2 || req.session?.isSuperAdmin;
 };
 
-async function hasRight(req, moduleName, actionKeys) {
+export async function hasRight(req, moduleName, actionKeys) {
     const userId = getUserId(req);
     if (hasElevatedRole(req)) return true;
 
