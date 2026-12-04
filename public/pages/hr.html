@@ -54,9 +54,6 @@
 .hr-history-card {
     max-width: 768px !important;
 }
-.hr-history-card {
-    max-width: 768px !important;
-}
 
 .admin-layout #historyModal .border-b #toggleHistoryFormBtn {
     width: auto !important;
@@ -85,8 +82,6 @@
 .admin-layout #historyModal #saveJobHistoryBtn:hover {
     background-color: #1d4ed8 !important;
 }
-
-
 </style>
 </head>
 <body class="admin-layout flex h-screen w-full overflow-hidden bg-[#F4F6F9]">
@@ -244,7 +239,7 @@
         </div>
     </div>
 
-<!-- Create / Edit Employee Centered Popup Modal -->
+    <!-- Create / Edit Employee Centered Popup Modal -->
     <div id="employeeModal" onclick="if (event.target === this) closeEmployeeModal()" class="hr-modal-backdrop">
         <div role="dialog" aria-modal="true" aria-labelledby="employeeModalTitle" class="hr-modal-card" style="max-width: 520px !important;">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -414,7 +409,7 @@
         </div>
     </div>
 
-<!-- Job History Centered Popup Modal -->
+    <!-- Job History Centered Popup Modal -->
     <div id="historyModal" onclick="if (event.target === this) closeHistory()" class="hr-modal-backdrop">
         <div class="hr-modal-card hr-history-card">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
@@ -775,11 +770,11 @@ function renderEmployeesTable(query) {
         return;
     }
 
-    tbody.innerHTML = filtered.map(emp => {
+   tbody.innerHTML = filtered.map(emp => {
         const isArchived = Boolean(emp.is_deleted || emp.status === 'Archived');
         const isInactive = Boolean(emp.sepdate || emp.is_deleted || emp.status === 'Inactive' || emp.status === 'Archived' || emp.status === 'Separated');
         const statusLabel = emp.status || (emp.is_deleted ? 'Archived' : emp.sepdate ? 'Separated' : 'Active');
-        const empNo = emp.empno || emp.id || '';
+        const empNo = String(emp.empno || emp.id || '').trim();
         const firstName = emp.firstname || emp.first_name || '—';
         const lastName = emp.lastname || emp.last_name || '—';
         const fullName = emp.empname || `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || empNo;
@@ -824,7 +819,7 @@ function renderEmployeesTable(query) {
                 </td>
                 <td class="py-4 px-6 text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
-                        <button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>
+                        ${canViewHistory ? `<button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>` : ''}
                         ${canEdit ? `<button type="button" onclick="openEditEmployeeModal('${escapeHtml(empNo)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>` : ''}
                         ${canDelete ? `<button type="button" onclick="softDeleteEmployee('${escapeHtml(empNo)}', '${escapeHtml(fullName)}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete Employee"><i class="fa-regular fa-trash-can"></i></button>` : ''}
                         ${canRestore ? `<button type="button" onclick="restoreEmployee('${escapeHtml(empNo)}', '${escapeHtml(fullName)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100" title="Restore Employee">Restore</button>` : ''}
