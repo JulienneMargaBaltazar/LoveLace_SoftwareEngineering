@@ -1643,19 +1643,35 @@ router.get('/employees', requireAuth, async (req, res) => {
 
         const allRows = empRes.data || [];
         const latestAssignmentByEmp = new Map();
+        const linkedUserByEmp = new Map();
 
         if (allRows.length > 0) {
             const empNos = allRows.map(r => r.empno);
-            const { data: histRows, error: histErr } = await supabase
-                .from('job_history')
-                .select('empno, deptcode, jobcode, salary, effdate')
-                .in('empno', empNos)
-                .order('effdate', { ascending: false });
+            const [histRes, usersRes] = await Promise.all([
+                supabase
+                    .from('job_history')
+                    .select('empno, deptcode, jobcode, salary, effdate')
+                    .in('empno', empNos)
+                    .order('effdate', { ascending: false }),
+                supabase
+                    .from('users')
+                    .select('empno, username')
+                    .in('empno', empNos)
+            ]);
 
-            if (!histErr && histRows) {
-                for (const h of histRows) {
+            if (!histRes.error && histRes.data) {
+                for (const h of histRes.data) {
                     if (!latestAssignmentByEmp.has(h.empno)) {
                         latestAssignmentByEmp.set(h.empno, h);
+                    }
+                }
+            }
+
+            if (!usersRes.error && usersRes.data) {
+                for (const u of usersRes.data) {
+                    const key = String(u.empno || '').trim();
+                    if (key && !linkedUserByEmp.has(key)) {
+                        linkedUserByEmp.set(key, u.username);
                     }
                 }
             }
@@ -1669,6 +1685,7 @@ router.get('/employees', requireAuth, async (req, res) => {
             const jobCode = employee.jobcode || latest.jobcode || null;
             const deptName = deptCode ? (deptMap.get(normalizeDeptCode(deptCode)) || null) : null;
             const jobTitle = jobCode ? (jobMap.get(normalizeJobCode(jobCode)) || null) : null;
+            const linkedUsername = linkedUserByEmp.get(String(employee.empno || '').trim()) || null;
 
             const item = {
                 empno: employee.empno,
@@ -1679,8 +1696,10 @@ router.get('/employees', requireAuth, async (req, res) => {
                 deptname: deptName,
                 department: deptName || deptCode || 'Unassigned',
                 jobcode: jobCode,
+                jobdesc: jobTitle,
                 jobtitle: jobTitle,
                 job_title: jobTitle || jobCode || 'Unassigned',
+                linked_username: linkedUsername,
                 gender: employee.gender,
                 birthdate: employee.birthdate,
                 hiredate: employee.hiredate,

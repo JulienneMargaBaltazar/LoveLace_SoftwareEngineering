@@ -169,7 +169,7 @@
                             </tr>
                         </thead>
                         <tbody id="directoryTableBody" class="divide-y divide-gray-100 text-sm">
-                            <tr><td colspan="9" class="py-6 text-center text-gray-400">Loading records...</td></tr>
+                            <tr><td colspan="10" class="py-6 text-center text-gray-400">Loading records...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -540,13 +540,23 @@
 
                 <div id="jobModalError" class="text-xs font-medium text-red-600"></div>
 
-                <div class="pt-2 flex justify-end gap-2">
-                    <button type="button" onclick="closeJobModal()" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md">
-                        Cancel
+                <div class="pt-2 flex items-center justify-between gap-2">
+                    <button
+                        type="button"
+                        id="deleteJobBtn"
+                        onclick="deleteJob()"
+                        class="hidden px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md"
+                    >
+                        Delete Job
                     </button>
-                    <button type="submit" id="saveJobBtn" class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md">
-                        Save Job
-                    </button>
+                    <div class="flex justify-end gap-2 ml-auto">
+                        <button type="button" onclick="closeJobModal()" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md">
+                            Cancel
+                        </button>
+                        <button type="submit" id="saveJobBtn" class="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md">
+                            Save Job
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -734,16 +744,17 @@ function renderEmployeesTable(query) {
         <th class="py-3.5 px-6">Emp No</th>
         <th class="py-3.5 px-6">First Name</th>
         <th class="py-3.5 px-6">Last Name</th>
-        <th class="py-3.5 px-6">Gender</th>
-        <th class="py-3.5 px-6">Birth Date</th>
+        <th class="py-3.5 px-6">Current Department</th>
+        <th class="py-3.5 px-6">Current Job</th>
         <th class="py-3.5 px-6">Hire Date</th>
         <th class="py-3.5 px-6">Separation Date</th>
+        <th class="py-3.5 px-6">Linked User Account</th>
         <th class="py-3.5 px-6">Status</th>
         <th class="py-3.5 px-6 text-right">Actions</th>
     `;
 
     let filtered = employeesData.filter(emp => {
-        const text = `${emp.empno || ''} ${emp.firstname || ''} ${emp.lastname || ''} ${emp.empname || ''} ${emp.gender || ''}`.toLowerCase();
+        const text = `${emp.empno || ''} ${emp.firstname || ''} ${emp.lastname || ''} ${emp.empname || ''} ${emp.deptcode || ''} ${emp.deptname || ''} ${emp.jobcode || ''} ${emp.jobdesc || ''} ${emp.linked_username || emp.username || ''}`.toLowerCase();
         return text.includes(query);
     });
 
@@ -754,7 +765,7 @@ function renderEmployeesTable(query) {
     }
 
     if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-gray-400">No employee records found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-gray-400">No employee records found.</td></tr>';
         updateHRRowCount(0);
         return;
     }
@@ -768,27 +779,45 @@ function renderEmployeesTable(query) {
         const lastName = emp.lastname || emp.last_name || '—';
         const fullName = emp.empname || `${emp.firstname || ''} ${emp.lastname || ''}`.trim() || empNo;
 
-        const canViewHistory =
-            emp.actions?.view_history !== false &&
-            emp.actions?.viewHistory !== false;
+        const deptCode = emp.active_deptcode || emp.deptcode || emp.dept_code || '';
+        const deptObj = departmentsData.find(d => String(d.deptcode || '').trim().toUpperCase() === String(deptCode).trim().toUpperCase());
+        const deptName = emp.active_deptname || emp.deptname || (deptObj ? deptObj.deptname : '');
+        const deptDisplay = deptCode
+            ? (deptName && deptName !== deptCode ? `${deptCode} — ${deptName}` : deptCode)
+            : 'Unassigned';
+
+        const jobCode = emp.active_jobcode || emp.jobcode || emp.job_code || '';
+        const jobObj = jobsData.find(j => String(j.jobcode || j.code || '').trim().toUpperCase() === String(jobCode).trim().toUpperCase());
+        const jobDesc = emp.active_jobdesc || emp.jobdesc || (jobObj ? (jobObj.jobdesc || jobObj.description) : '');
+        const jobDisplay = jobCode
+            ? (jobDesc && jobDesc !== jobCode ? `${jobCode} — ${jobDesc}` : jobCode)
+            : 'Unassigned';
+
+        const linkedUser = emp.linked_username || emp.username || emp.user_email || emp.email || '';
+        const linkedUserDisplay = linkedUser
+            ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-medium rounded bg-indigo-50 text-indigo-700"><i class="fa-solid fa-user-check text-[10px]"></i> ${escapeHtml(linkedUser)}</span>`
+            : `<span class="text-xs text-gray-400 italic">None</span>`;
+
         const canEdit = emp.actions ? Boolean(emp.actions.edit) : !isArchived;
         const canDelete = emp.actions ? Boolean(emp.actions.delete) : !isArchived;
         const canRestore = emp.actions ? Boolean(emp.actions.restore) : isArchived;
+
         return `
             <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
                 <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600">${escapeHtml(empNo)}</td>
                 <td class="py-4 px-6 font-medium text-gray-900">${escapeHtml(firstName)}</td>
                 <td class="py-4 px-6 font-medium text-gray-900">${escapeHtml(lastName)}</td>
-                <td class="py-4 px-6 text-gray-600">${escapeHtml(emp.gender || '—')}</td>
-                <td class="py-4 px-6 text-gray-600 font-mono text-xs">${escapeHtml(emp.birthdate || emp.birth_date || '—')}</td>
+                <td class="py-4 px-6 text-gray-700 text-xs font-medium">${escapeHtml(deptDisplay)}</td>
+                <td class="py-4 px-6 text-gray-700 text-xs font-medium">${escapeHtml(jobDisplay)}</td>
                 <td class="py-4 px-6 text-gray-600 font-mono text-xs">${escapeHtml(emp.hiredate || emp.hire_date || '—')}</td>
                 <td class="py-4 px-6 text-gray-600 font-mono text-xs">${emp.sepdate || emp.sep_date ? escapeHtml(emp.sepdate || emp.sep_date) : '—'}</td>
+                <td class="py-4 px-6">${linkedUserDisplay}</td>
                 <td class="py-4 px-6">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${isInactive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">
                         <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(statusLabel)}
                     </span>
                 </td>
-               <td class="py-4 px-6 text-right">
+                <td class="py-4 px-6 text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
                         ${canViewHistory ? `<button type="button" onclick="showHistory('${escapeHtml(empNo)}')" class="px-2.5 py-1 text-xs font-semibold rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50">History</button>` : ''}
                         ${canEdit ? `<button type="button" onclick="openEditEmployeeModal('${escapeHtml(empNo)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>` : ''}
@@ -847,8 +876,8 @@ function renderJobsTable(query) {
                 <td class="py-4 px-6 text-xs text-gray-500 font-mono">${escapeHtml(stamp)}</td>
                 <td class="py-4 px-6 text-right">
                     <div class="inline-flex items-center gap-2 justify-end">
-                        <button type="button" onclick="AppDialog.alert('Editing job ${escapeHtml(code)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
-                        <button type="button" onclick="AppDialog.alert('Deleting job ${escapeHtml(code)}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
+                        <button type="button" onclick="openEditJobModal('${escapeHtml(code)}', '${escapeHtml(desc)}')" class="action-icon-btn" title="Edit"><i class="fa-regular fa-pen-to-square"></i></button>
+                        <button type="button" onclick="deleteJob('${escapeHtml(code)}')" class="action-icon-btn text-red-600 hover:text-red-800" title="Delete"><i class="fa-regular fa-trash-can"></i></button>
                     </div>
                 </td>
             </tr>`;
@@ -1310,9 +1339,16 @@ async function openAddModal() {
         editingJobCode = null;
         document.getElementById('jobModalTitle').innerText = 'Add Job';
         document.getElementById('jobModalSubtitle').innerText = 'Enter job code (max 4) and description (max 20).';
-        document.getElementById('jobCodeInput').value = '';
+
+        const codeInput = document.getElementById('jobCodeInput');
+        codeInput.value = '';
+        codeInput.disabled = false;
+
         document.getElementById('jobDescInput').value = '';
         document.getElementById('jobModalError').innerText = '';
+        document.getElementById('deleteJobBtn').classList.add('hidden');
+        document.getElementById('saveJobBtn').innerText = 'Save Job';
+
         document.getElementById('jobModal').classList.remove('hidden');
         document.getElementById('jobModal').classList.add('flex');
         return;
@@ -1322,6 +1358,136 @@ async function openAddModal() {
         return;
     }
     openAddEmployeeModal();
+}
+
+function openEditJobModal(jobcode, jobdesc) {
+    editingJobCode = jobcode;
+    document.getElementById('jobModalTitle').innerText = `Edit Job (${jobcode})`;
+    document.getElementById('jobModalSubtitle').innerText = 'Update job description or delete this job.';
+    document.getElementById('jobModalError').innerText = '';
+
+    const codeInput = document.getElementById('jobCodeInput');
+    codeInput.value = jobcode;
+    codeInput.disabled = true; // Primary key stays locked during edit
+    document.getElementById('jobDescInput').value = jobdesc || '';
+
+    document.getElementById('deleteJobBtn').classList.remove('hidden');
+    document.getElementById('saveJobBtn').innerText = 'Update Job';
+
+    const modal = document.getElementById('jobModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function closeJobModal() {
+    editingJobCode = null;
+    const modal = document.getElementById('jobModal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+}
+
+async function submitJobForm(event) {
+    event.preventDefault();
+
+    const errEl = document.getElementById('jobModalError');
+    const saveBtn = document.getElementById('saveJobBtn');
+    errEl.innerText = '';
+
+    const jobcode = document.getElementById('jobCodeInput').value.trim().toUpperCase();
+    const jobdesc = document.getElementById('jobDescInput').value.trim();
+
+    if (!jobcode || !jobdesc) {
+        errEl.innerText = 'Job code and description are required.';
+        return;
+    }
+
+    const isEditing = Boolean(editingJobCode);
+    const url = isEditing
+        ? `/api/admin/jobs/${encodeURIComponent(editingJobCode)}`
+        : '/api/admin/jobs';
+    const method = isEditing ? 'PUT' : 'POST';
+
+    saveBtn.disabled = true;
+    saveBtn.innerText = isEditing ? 'Updating...' : 'Saving...';
+
+    try {
+        const response = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ jobcode, jobdesc })
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            errEl.innerText = data.error || data.message || 'Failed to save job.';
+            return;
+        }
+
+        closeJobModal();
+        await fetchAllHRData();
+        if (typeof AppDialog !== 'undefined') {
+            await AppDialog.alert(
+                isEditing ? `Job "${jobcode}" updated.` : `Job "${jobcode}" created.`,
+                'Success'
+            );
+        }
+    } catch (error) {
+        console.error('Error saving job:', error);
+        errEl.innerText = error.message || 'Network error while saving job.';
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.innerText = isEditing ? 'Update Job' : 'Save Job';
+    }
+}
+
+async function deleteJob(targetCode = editingJobCode) {
+    if (!targetCode) return;
+
+    const confirmed = typeof AppDialog !== 'undefined'
+        ? await AppDialog.confirm(`Delete job "${targetCode}"? This cannot be undone.`, 'Delete Job')
+        : confirm(`Delete job "${targetCode}"?`);
+
+    if (!confirmed) return;
+
+    const errEl = document.getElementById('jobModalError');
+    const deleteBtn = document.getElementById('deleteJobBtn');
+    if (errEl) errEl.innerText = '';
+    if (deleteBtn) {
+        deleteBtn.disabled = true;
+        deleteBtn.innerText = 'Deleting...';
+    }
+
+    try {
+        const response = await fetch(`/api/admin/jobs/${encodeURIComponent(targetCode)}`, {
+            method: 'DELETE',
+            credentials: 'include'
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            const msg = data.error || data.message || 'Cannot delete job (it may still be assigned to employees).';
+            if (errEl) errEl.innerText = msg;
+            if (typeof AppDialog !== 'undefined') {
+                await AppDialog.alert(msg, 'Cannot Delete Job');
+            }
+            return;
+        }
+
+        closeJobModal();
+        await fetchAllHRData();
+        if (typeof AppDialog !== 'undefined') {
+            await AppDialog.alert(`Job "${targetCode}" deleted.`, 'Deleted');
+        }
+    } catch (error) {
+        console.error('Error deleting job:', error);
+        if (errEl) errEl.innerText = error.message || 'Network error while deleting job.';
+    } finally {
+        if (deleteBtn) {
+            deleteBtn.disabled = false;
+            deleteBtn.innerText = 'Delete Job';
+        }
+    }
 }
 
 function populateEmployeeSelects(selectedDept = '', selectedJob = '') {
@@ -1614,79 +1780,6 @@ async function restoreEmployee(empno, empname) {
         const msg = error.message || 'Failed to restore employee.';
         errorContainer.innerText = msg;
         await AppDialog.alert(msg, 'Error');
-    }
-}
-
-function openEditJobModal(jobcode) {
-    const job = jobsData.find(j => String(j.jobcode || j.code).toUpperCase() === String(jobcode).toUpperCase());
-    if (!job) return;
-
-    editingJobCode = job.jobcode || job.code;
-    document.getElementById('jobModalTitle').innerText = `Edit Job (${editingJobCode})`;
-    document.getElementById('jobModalSubtitle').innerText = 'Update job code and description.';
-    document.getElementById('jobCodeInput').value = editingJobCode;
-    document.getElementById('jobDescInput').value = job.jobdesc || job.description || job.jobname || '';
-    document.getElementById('jobModalError').innerText = '';
-    document.getElementById('jobModal').classList.remove('hidden');
-    document.getElementById('jobModal').classList.add('flex');
-}
-
-function closeJobModal() {
-    document.getElementById('jobModal').classList.add('hidden');
-    document.getElementById('jobModal').classList.remove('flex');
-    editingJobCode = null;
-}
-
-async function submitJobForm(event) {
-    event.preventDefault();
-    const errorEl = document.getElementById('jobModalError');
-    const saveBtn = document.getElementById('saveJobBtn');
-    errorEl.innerText = '';
-
-    const jobcode = document.getElementById('jobCodeInput').value.trim().toUpperCase();
-    const jobdesc = document.getElementById('jobDescInput').value.trim();
-
-    if (!jobcode || !jobdesc) {
-        errorEl.innerText = 'Job code and description are required.';
-        return;
-    }
-    if (jobcode.length > 4) {
-        errorEl.innerText = 'Job code must be 4 characters or fewer.';
-        return;
-    }
-    if (jobdesc.length > 20) {
-        errorEl.innerText = 'Job description must be 20 characters or fewer.';
-        return;
-    }
-
-    const isEdit = Boolean(editingJobCode);
-    const url = isEdit
-        ? `/api/admin/jobs/${encodeURIComponent(editingJobCode)}`
-        : '/api/admin/jobs';
-    const method = isEdit ? 'PUT' : 'POST';
-
-    saveBtn.disabled = true;
-    saveBtn.innerText = 'Saving...';
-
-    try {
-        const res = await fetch(url, {
-            method,
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ jobcode, jobdesc })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-            errorEl.innerText = data.error || 'Failed to save job.';
-            return;
-        }
-        closeJobModal();
-        await fetchAllHRData();
-    } catch (err) {
-        errorEl.innerText = err.message || 'Network error while saving job.';
-    } finally {
-        saveBtn.disabled = false;
-        saveBtn.innerText = 'Save Job';
     }
 }
 
