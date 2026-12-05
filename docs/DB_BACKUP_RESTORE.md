@@ -100,3 +100,10 @@ row counts (especially `audit_log`) can legitimately differ.
 | `Network is unreachable` / `could not translate host name` | Use the Supabase Session pooler connection string |
 | `RESTORE_DATABASE_URL is not set` | Set it to your scratch database (see section 2) |
 | Restore fails on roles `anon` / `authenticated` | Restoring into plain PostgreSQL: first run `CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;` (a Supabase scratch project already has them) |
+
+---
+
+## Sprint 4 Final Verification Addendum (S4-DBA-06 / #159)
+
+- **Verified Objects in `public`:** `23` views, `73` indexes, `44` constraints (`20` foreign key, `15` check, `9` unique), and `70` triggers across all 6 ERP modules.
+- **No Local Postgres App Dependency:** Routine schema checks and Sprint 4 seed/balance verification can be performed directly in Supabase SQL Editor, while `npm run db:backup`, `npm run db:restore`, and `npm run db:verify` can target a Supabase Session pooler URL or scratch Supabase project without running a local PostgreSQL service.

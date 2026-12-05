@@ -74,3 +74,29 @@ To protect target branches and verify codebase consistency, the team follows str
 
 ## Database Backup and Restore
 See [docs/DB_BACKUP_RESTORE.md](docs/DB_BACKUP_RESTORE.md) for the cross-platform scripts (`npm run db:backup`, `npm run db:restore`, `npm run db:verify`). No Docker required.
+
+---
+
+## Database Schema & Final Verification Summary (S4-DBA-06 / #159)
+
+- **Workflow Environment:** Migrations (`0001`–`0031`, `20261104_create_audit_user.sql`, and Sprint 4 migrations/seed scripts) and read-only verification queries are executed directly in **Supabase SQL Editor** and tracked via Git PRs without requiring a local PostgreSQL server or `localhost:5432`.
+- **Verified `public` Schema Objects:**
+  - **Views:** `23` (`*_active`, `v_active_*`, `v_employee_current_assignment`, `v_sales_totals`, `v_transaction_balances`, `v_customer_balances`, `v_report_*`, and `v_audit_log_viewer`)
+  - **Indexes:** `73` across `public` tables (including `employee`, `jobhistory`, `sales`, `pricehist`, `app_user`, and `audit_log`)
+  - **Constraints:** `44` (`20` foreign key, `15` check, and `9` unique constraints)
+  - **Triggers:** `70` across `department`, `employee`, `job`, `customer`, `jobhistory`, `pricehist`, `product`, `payment`, `sales`, `salesdetail`, and `user_rights`
+- **6 ERP Modules Covered:**
+  1. Authentication, Users & Role/Rights Management
+  2. Customer Management
+  3. Product & Price History Management
+  4. Human Resources (Departments, Employees & Job History)
+  5. Sales & Payments Management (including `v_transaction_balances` and repeatable `SD2001`–`SD2016` demo seed data)
+  6. Reporting Views & Audit Trail (`audit_log` / `v_audit_log_viewer`)
+- **Backup & Restore Reference:** See [`docs/DB_BACKUP_RESTORE.md`](docs/DB_BACKUP_RESTORE.md) for Supabase backup/restore procedures and verification steps.
+
+## Contribution & Pull Request Guidelines
+
+To protect target branches and verify codebase consistency, the team follows strict development protocols:
+
+1. **Dedicated Feature Branches:** Always create a dedicated branch from an up-to-date `main` branch and open a Pull Request for review instead of committing directly to `main`.
+2. **Database & Migration Discipline:** Apply migrations sequentially, keep seed scripts idempotent, avoid hardcoding secrets or local credentials, and include the Task ID and issue number (e.g., `Closes #159`) in PR descriptions.
