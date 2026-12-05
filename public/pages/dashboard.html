@@ -199,6 +199,7 @@
             <li class="nav-item"><a href="/products">📦 Products</a></li>
             <li class="nav-item"><a href="/hr">👔 Human Resources</a></li>
             <li class="nav-item"><a href="/sales">💼 Sales</a></li>
+            <li class="nav-item" data-module="reports"><a href="/reports">📈 Reports</a></li>
             <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
             <li class="nav-item"><a href="/settings">🔧 System Settings</a></li>
             <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
@@ -454,7 +455,7 @@
 
         cachedSalesData = sales;
 
-        const totalRevenue = sales.reduce((sum, s) => sum + (Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0), 0);
+        const totalRevenue = sales.reduce((sum, s) => sum + (Number(s.totalSales ?? s.total ?? s.totalAmount ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0), 0);
         const totalCustomers = customersRes.totalCount;
         const totalProducts = productsRes.totalCount;
         const activeCustomers = customers.filter(c => !(c.is_blocked || c.status === 'blocked')).length;
@@ -516,7 +517,7 @@
                 }
 
                 const sortKey = granularity === 'year' ? yr : (yr + '-' + mo);
-                const amt = Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0;
+                const amt = Number(s.totalSales ?? s.total ?? s.totalAmount ?? s.total_amount ?? s.amount ?? s.sales_amount ?? 0) || 0;
                 if (!buckets[sortKey]) buckets[sortKey] = { label, total: 0 };
                 buckets[sortKey].total += amt;
             });
@@ -637,7 +638,7 @@
             tbody.innerHTML = recent.map(s => {
                 const transNo = s.transno || s.trans_no || s.id || 'N/A';
                 const cust = s.custname || s.customer_name || s.custno || 'N/A';
-                const amt = Number(s.totalSales ?? s.total ?? s.total_amount ?? s.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const amt = Number(s.totalSales ?? s.total ?? s.totalAmount ?? s.total_amount ?? s.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 const status = String(s.status || 'Active');
                 const isPending = status.toLowerCase() === 'pending';
                 const badgeStyle = isPending

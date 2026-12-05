@@ -31,46 +31,63 @@
             flex: 0 0 auto;
             white-space: nowrap;
         }
-        .sidebar-footer {
-            padding: 1.25rem;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            background: rgba(0, 0, 0, 0.1);
+        .report-table-wrap {
+            overflow-x: auto;
         }
-        .user-profile-info {
-            font-size: 0.9rem;
-            color: #ffffff;
-            margin-bottom: 0.75rem;
-            font-weight: 600;
-            word-break: break-all;
-        }
-        .sidebar-logout-btn {
-            width: 100%;
-            background-color: #dc2626;
-            color: white;
-            border: none;
-            padding: 0.5rem 0.75rem;
-            border-radius: 4px;
-            cursor: pointer;
-            font-weight: 500;
-            font-size: 0.875rem;
-        }
-        .sidebar-logout-btn:hover {
-            background-color: #b91c1c;
+        @page {
+            size: letter portrait;
+            margin: 0.5in;
         }
         @media print {
-            aside, header, .report-navbar, .filter-bar, .no-print {
+            aside, header.top-header, .report-navbar, .filter-bar, .no-print, #errorContainer {
                 display: none !important;
             }
-            body, main, .dashboard-container {
-                background: white !important;
+            html, body, main, .dashboard-container, .report-table-wrap {
+                background: #ffffff !important;
                 padding: 0 !important;
                 margin: 0 !important;
                 overflow: visible !important;
+                height: auto !important;
+                width: 100% !important;
+                max-width: 100% !important;
             }
             #reportCard {
                 border: none !important;
                 box-shadow: none !important;
+                overflow: visible !important;
             }
+            #reportPrintArea {
+                padding: 0 !important;
+            }
+            #reportPrintArea table {
+                width: 100% !important;
+                border-collapse: collapse !important;
+                font-size: 11px !important;
+            }
+            #reportPrintArea thead {
+                display: table-header-group !important;
+            }
+            #reportPrintArea tfoot {
+                display: table-footer-group !important;
+            }
+            #reportPrintArea tr {
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            #reportPrintArea th, #reportPrintArea td {
+                padding: 6px 8px !important;
+                border-bottom: 1px solid #e5e7eb !important;
+            }
+        }
+        .pdf-exporting .report-table-wrap {
+            overflow: visible !important;
+        }
+        .pdf-exporting tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .pdf-exporting thead {
+            display: table-header-group;
         }
     </style>
 </head>
@@ -87,8 +104,8 @@
             <li class="nav-item"><a href="/products">📦 Products</a></li>
             <li class="nav-item"><a href="/hr">👔 Human Resources</a></li>
             <li class="nav-item"><a href="/sales">💼 Sales</a></li>
-            <li class="nav-item active"><a href="/reports">📈 Reports</a></li>
-            <li class="nav-item"><a href="/users">👤 User Management</a></li>
+            <li class="nav-item active" data-module="reports"><a href="/reports">📈 Reports</a></li>
+            <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
             <li class="nav-item"><a href="settings.html">⚙️ Settings</a></li>
             
             <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
@@ -105,154 +122,168 @@
             </div>
         </div>
     </aside>
-        <!-- Main Workspace Area -->
-        <main class="flex-1 w-full flex flex-col overflow-y-auto">
-            
-            <!-- Header Bar -->
-            <header class="top-header bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
-                <div>
-                    <h1 class="text-xl font-bold text-gray-900">Reports & Analytics</h1>
-                    <p class="text-xs text-gray-500">Read-only operational analytics, master listings, and performance summaries.</p>
-                </div>
-                <div class="flex items-center gap-3">
-                    <span id="roleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Admin</span>
-                </div>
-            </header>
 
-            <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
-
-                <!-- REPORTS NAVIGATION BAR -->
-                <nav class="report-navbar bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3" aria-label="Reports directory">
-                    <span class="text-xs font-bold text-gray-400 uppercase tracking-wider mr-2 hidden sm:inline">Reports:</span>
-                    <div role="tablist" aria-label="Available reports">
-                        <button type="button" onclick="switchReport('top-customers')" id="tab-top-customers" role="tab" aria-selected="true" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold rounded-lg transition bg-blue-600 text-white">Top Customers</button>
-                        <button type="button" onclick="switchReport('product-master')" id="tab-product-master" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Product Master List</button>
-                        <button type="button" onclick="switchReport('top-products')" id="tab-top-products" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Top Products</button>
-                        <button type="button" onclick="switchReport('active-employees')" id="tab-active-employees" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Active Employees</button>
-                        <button type="button" onclick="switchReport('all-employees')" id="tab-all-employees" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">All Employees</button>
-                        <button type="button" onclick="switchReport('employee-history')" id="tab-employee-history" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Employee Job History</button>
-                        <button type="button" onclick="switchReport('top-sales')" id="tab-top-sales" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Top Sales</button>
-                    </div>
-                </nav>
-
-                <!-- MAIN REPORT OUTPUT & FILTER CARD -->
-                <div id="reportCard" role="tabpanel" aria-labelledby="tab-top-customers" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                    <div class="filter-bar px-6 py-4 border-b border-gray-100 flex flex-wrap items-end justify-between gap-4">
-                        <div>
-                            <h3 id="reportTitle" class="font-bold text-gray-900 text-base">Top Customers by Sales</h3>
-                            <p id="reportQuestion" class="text-xs text-gray-500">Who buys the most?</p>
-                        </div>
-
-                        <!-- Dynamic Inputs & Actions Form -->
-                        <form id="reportFilterForm" onsubmit="handleFilterSubmit(event)" class="flex flex-wrap items-center gap-3">
-                            <div id="fromDateContainer" class="flex flex-col">
-                                <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">From Date</label>
-                                <input type="date" id="fromDate" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            </div>
-
-                            <div id="toDateContainer" class="flex flex-col">
-                                <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">To Date</label>
-                                <input type="date" id="toDate" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            </div>
-
-                            <div id="employeeSelectContainer" class="flex flex-col hidden">
-                                <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Employee</label>
-                                <select id="empNoFilter" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                                    <option value="">Select Employee...</option>
-                                </select>
-                            </div>
-
-                            <div id="topNContainer" class="flex flex-col">
-                                <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Top N</label>
-                                <input type="number" id="topN" value="10" min="1" max="100" class="w-20 px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                            </div>
-
-                            <div class="flex items-center gap-2 self-end">
-                                <button type="submit" class="px-3 py-2 bg-gray-800 hover:bg-gray-900 text-white font-semibold text-xs rounded-lg transition flex items-center gap-1.5">
-                                    <i class="fa-solid fa-filter"></i> Run Query
-                                </button>
-                                <button type="button" onclick="window.print()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-lg border border-gray-300 transition flex items-center gap-1.5">
-                                    <i class="fa-solid fa-print"></i> Print
-                                </button>
-                                <button type="button" onclick="exportToPDF()" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-sm transition flex items-center gap-1.5">
-                                    <i class="fa-solid fa-file-pdf"></i> Save as PDF
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-
-                    <div id="errorContainer" class="px-6 pt-3 text-xs font-medium text-red-600"></div>
-
-                    <!-- Printable Report Area -->
-                    <div id="reportPrintArea" class="p-6">
-                        <div class="hidden print:block mb-4 border-b pb-2">
-                            <h1 class="text-xl font-bold">LoveLace Inc. ERP Report</h1>
-                            <p id="printReportTitle" class="text-sm font-semibold text-gray-700"></p>
-                        </div>
-
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead id="reportTableHeader">
-                                    <!-- Dynamic Columns -->
-                                </thead>
-                                <tbody id="reportTableBody" class="divide-y divide-gray-100 text-sm">
-                                    <tr>
-                                        <td colspan="10" class="py-6 text-center text-gray-400">Loading report data...</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-
+    <!-- Main Workspace Area -->
+    <main class="flex-1 w-full flex flex-col overflow-y-auto">
+        <!-- Header Bar -->
+        <header class="top-header bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
+            <div>
+                <h1 class="text-xl font-bold text-gray-900">Reports & Analytics</h1>
+                <p class="text-xs text-gray-500">Read-only operational analytics, master listings, and performance summaries.</p>
             </div>
-        </main>
-    </div>
+            <div class="flex items-center gap-3">
+                <span id="roleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">User</span>
+            </div>
+        </header>
+
+        <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
+
+            <!-- REPORTS NAVIGATION BAR (Per-report right gated) -->
+            <nav class="report-navbar bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3" aria-label="Reports directory">
+                <span class="text-xs font-bold text-gray-400 uppercase tracking-wider mr-2 hidden sm:inline">Reports:</span>
+                <div id="reportTabList" role="tablist" aria-label="Available reports">
+                    <button type="button" data-report="top-customers" data-right="top-customers" onclick="switchReport('top-customers')" id="tab-top-customers" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Top Customers</button>
+                    <button type="button" data-report="product-master" data-right="product-master-list" onclick="switchReport('product-master')" id="tab-product-master" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Product Master List</button>
+                    <button type="button" data-report="top-products" data-right="top-products" onclick="switchReport('top-products')" id="tab-top-products" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Top Products</button>
+                    <button type="button" data-report="active-employees" data-right="active-employees" onclick="switchReport('active-employees')" id="tab-active-employees" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Active Employees</button>
+                    <button type="button" data-report="all-employees" data-right="all-employees" onclick="switchReport('all-employees')" id="tab-all-employees" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">All Employees</button>
+                    <button type="button" data-report="employee-history" data-right="employee-job-history" onclick="switchReport('employee-history')" id="tab-employee-history" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Employee Job History</button>
+                    <button type="button" data-report="top-sales" data-right="top-sales" onclick="switchReport('top-sales')" id="tab-top-sales" role="tab" aria-selected="false" aria-controls="reportCard" class="report-tab-btn px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg transition">Top Sales</button>
+                </div>
+            </nav>
+
+            <!-- MAIN REPORT OUTPUT & FILTER CARD -->
+            <div id="reportCard" role="tabpanel" class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="filter-bar px-6 py-4 border-b border-gray-100 flex flex-wrap items-end justify-between gap-4">
+                    <div>
+                        <h3 id="reportTitle" class="font-bold text-gray-900 text-base">Reports & Analytics</h3>
+                        <p id="reportQuestion" class="text-xs text-gray-500">Select an available report above.</p>
+                    </div>
+
+                    <!-- Dynamic Inputs & Actions Form -->
+                    <form id="reportFilterForm" onsubmit="handleFilterSubmit(event)" class="flex flex-wrap items-center gap-3">
+                        <div id="fromDateContainer" class="flex flex-col">
+                            <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">From Date</label>
+                            <input type="date" id="fromDate" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+
+                        <div id="toDateContainer" class="flex flex-col">
+                            <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">To Date</label>
+                            <input type="date" id="toDate" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+
+                        <div id="employeeSelectContainer" class="flex flex-col hidden">
+                            <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Employee</label>
+                            <select id="empNoFilter" class="px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Select Employee...</option>
+                            </select>
+                        </div>
+
+                        <div id="topNContainer" class="flex flex-col">
+                            <label class="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Top N</label>
+                            <input type="number" id="topN" value="10" min="1" max="100" class="w-20 px-3 py-1.5 text-xs bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+
+                        <div class="flex items-center gap-2 self-end">
+                            <button type="submit" class="px-3 py-2 bg-gray-800 hover:bg-gray-900 text-white font-semibold text-xs rounded-lg transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-filter"></i> Run Query
+                            </button>
+                            <button type="button" onclick="window.print()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-lg border border-gray-300 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-print"></i> Print
+                            </button>
+                            <button type="button" onclick="exportToPDF()" class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg shadow-sm transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-pdf"></i> Save as PDF
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div id="errorContainer" class="px-6 pt-3 text-xs font-medium text-red-600"></div>
+
+                <!-- Printable / Exportable Report Area -->
+                <div id="reportPrintArea" class="p-6">
+                    <!-- Company Header, Generation Timestamp & Summary Counts -->
+                    <div class="mb-5 pb-4 border-b border-gray-200 flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-wider text-blue-700">LoveLace Inc. ERP</div>
+                            <h2 id="printReportTitle" class="text-lg font-bold text-gray-900 mt-0.5">Report</h2>
+                            <p id="reportFilterSummary" class="text-xs text-gray-500 mt-0.5"></p>
+                        </div>
+                        <div class="text-right text-xs text-gray-600 space-y-1">
+                            <div><span class="font-semibold text-gray-800">Generated:</span> <span id="reportTimestamp">—</span></div>
+                            <div><span class="font-semibold text-gray-800">Summary:</span> <span id="reportSummaryCounts">0 records</span></div>
+                        </div>
+                    </div>
+
+                    <div class="report-table-wrap">
+                        <table class="w-full text-left border-collapse">
+                            <thead id="reportTableHeader">
+                                <!-- Dynamic Columns -->
+                            </thead>
+                            <tbody id="reportTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="10" class="py-6 text-center text-gray-400">Loading report data...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
 
     <!-- Script Logic -->
     <script>
-        let currentReport = 'top-customers';
+        let currentReport = null;
 
         const REPORT_METADATA = {
             'top-customers': {
                 title: 'Top Customers by Sales',
                 question: 'Who buys the most?',
+                rightKey: 'top-customers',
                 inputs: ['fromDate', 'toDate', 'topN'],
                 endpoint: '/api/admin/reports/top-customers'
             },
             'product-master': {
                 title: 'Product Master List',
                 question: 'What do we sell and at what current price?',
+                rightKey: 'product-master-list',
                 inputs: [],
                 endpoint: '/api/admin/reports/product-master'
             },
             'top-products': {
                 title: 'Top Products by Sales',
                 question: 'Which products earn the most (quantity and amount)?',
+                rightKey: 'top-products',
                 inputs: ['fromDate', 'toDate', 'topN'],
                 endpoint: '/api/admin/reports/top-products'
             },
             'active-employees': {
                 title: 'Active Employees Directory',
                 question: 'Who currently works here? (sepDate is empty)',
+                rightKey: 'active-employees',
                 inputs: [],
                 endpoint: '/api/admin/reports/active-employees'
             },
             'all-employees': {
                 title: 'Complete Employee Roster',
                 question: 'Everyone, including those who have separated',
+                rightKey: 'all-employees',
                 inputs: [],
                 endpoint: '/api/admin/reports/all-employees'
             },
             'employee-history': {
                 title: 'Employee Job & Salary History',
                 question: "How did one employee's job and salary change?",
+                rightKey: 'employee-job-history',
                 inputs: ['employeeSelect'],
                 endpoint: '/api/admin/reports/employee-history'
             },
             'top-sales': {
                 title: 'Top Sales Transactions',
                 question: 'Which individual sales are the biggest?',
+                rightKey: 'top-sales',
                 inputs: ['fromDate', 'toDate', 'topN'],
                 endpoint: '/api/admin/reports/top-sales'
             }
@@ -261,15 +292,44 @@
         document.addEventListener('DOMContentLoaded', async () => {
             setDefaultDateRange();
             await checkSession();
-            await loadEmployeesDropdown();
-            switchReport('top-customers');
         });
+
+        document.addEventListener('userLoaded', async () => {
+            enforceReportTabPermissions();
+            if (document.getElementById('tab-employee-history')) {
+                await loadEmployeesDropdown();
+            }
+            const firstAllowedBtn = document.querySelector('#reportTabList .report-tab-btn[data-report]');
+            if (firstAllowedBtn) {
+                switchReport(firstAllowedBtn.getAttribute('data-report'));
+            } else {
+                document.getElementById('reportFilterForm').classList.add('hidden');
+                document.getElementById('reportTitle').innerText = 'Access Restricted';
+                document.getElementById('reportQuestion').innerText = 'You do not have permission to view any reports.';
+                document.getElementById('reportTableBody').innerHTML =
+                    '<tr><td colspan="10" class="py-8 text-center text-red-600 font-medium">You do not have permission to view any reports.</td></tr>';
+            }
+        });
+
+        function enforceReportTabPermissions() {
+            document.querySelectorAll('#reportTabList .report-tab-btn').forEach((btn) => {
+                const reportKey = btn.getAttribute('data-report');
+                const rightKey = btn.getAttribute('data-right');
+                let allowed = typeof window.hasRight === 'function' ? window.hasRight(rightKey) : false;
+
+                if (!allowed && reportKey === 'employee-history' && typeof window.hasRight === 'function') {
+                    allowed = window.hasRight('view-job-history') || window.hasRight('view-salary');
+                }
+
+                if (!allowed) {
+                    btn.remove();
+                }
+            });
+        }
 
         function setDefaultDateRange() {
             const today = new Date();
-            const fromDate = new Date(today);
-            fromDate.setDate(today.getDate() - 30);
-            document.getElementById('fromDate').value = toDateInputValue(fromDate);
+            document.getElementById('fromDate').value = '2010-01-01';
             document.getElementById('toDate').value = toDateInputValue(today);
         }
 
@@ -278,6 +338,17 @@
             const month = String(date.getMonth() + 1).padStart(2, '0');
             const day = String(date.getDate()).padStart(2, '0');
             return `${year}-${month}-${day}`;
+        }
+
+        function formatGeneratedTimestamp() {
+            return new Date().toLocaleString(undefined, {
+                year: 'numeric',
+                month: 'short',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
         }
 
         async function checkSession() {
@@ -292,7 +363,7 @@
                 const firstName = sessionData?.firstName || sessionData?.first_name || '';
                 const lastName = sessionData?.lastName || sessionData?.last_name || '';
                 const roleId = Number(sessionData?.roleId || sessionData?.role_id || 3);
-                document.getElementById('userProfileInfo').innerText = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : 'Admin User';
+                document.getElementById('userProfileInfo').innerText = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : 'User';
                 document.getElementById('roleBadge').innerText = roleId === 1 ? 'Superadmin' : roleId === 2 ? 'Admin' : 'User';
             } catch (err) {
                 console.error('Session check failed:', err);
@@ -307,7 +378,7 @@
                 if (res.ok && data.employees) {
                     const select = document.getElementById('empNoFilter');
                     select.innerHTML = '<option value="">Select Employee...</option>' + 
-                        data.employees.map(e => `<option value="${e.empno}">${e.empname} (${e.empno})</option>`).join('');
+                        data.employees.map(e => `<option value="${escapeHtml(e.empno)}">${escapeHtml(e.empname)} (${escapeHtml(e.empno)})</option>`).join('');
                 }
             } catch (err) {
                 console.error('Failed to populate employees dropdown:', err);
@@ -315,10 +386,10 @@
         }
 
         function switchReport(reportKey) {
-            currentReport = reportKey;
             const meta = REPORT_METADATA[reportKey];
+            if (!meta) return;
+            currentReport = reportKey;
 
-            // Highlight Active Tab Button in Navbar
             document.querySelectorAll('.report-tab-btn').forEach(btn => {
                 btn.classList.remove('bg-blue-600', 'text-white');
                 btn.classList.add('text-gray-600', 'hover:bg-gray-100');
@@ -331,19 +402,16 @@
                 activeBtn.setAttribute('aria-selected', 'true');
             }
 
-            // Update Header & Question Titles
             document.getElementById('reportTitle').innerText = meta.title;
             document.getElementById('reportQuestion').innerText = meta.question;
             document.getElementById('printReportTitle').innerText = meta.title;
             document.getElementById('reportCard').setAttribute('aria-labelledby', `tab-${reportKey}`);
 
-            // Toggle Input Fields
             document.getElementById('fromDateContainer').classList.toggle('hidden', !meta.inputs.includes('fromDate'));
             document.getElementById('toDateContainer').classList.toggle('hidden', !meta.inputs.includes('toDate'));
             document.getElementById('topNContainer').classList.toggle('hidden', !meta.inputs.includes('topN'));
             document.getElementById('employeeSelectContainer').classList.toggle('hidden', !meta.inputs.includes('employeeSelect'));
 
-            // Execute Query automatically
             executeReportQuery();
         }
 
@@ -352,11 +420,65 @@
             executeReportQuery();
         }
 
+        function buildFilterSummary(meta) {
+            const parts = [];
+            if (meta.inputs.includes('fromDate') && meta.inputs.includes('toDate')) {
+                const fromVal = document.getElementById('fromDate').value;
+                const toVal = document.getElementById('toDate').value;
+                if (fromVal || toVal) parts.push(`Period: ${fromVal || 'Start'} to ${toVal || 'Present'}`);
+            }
+            if (meta.inputs.includes('topN')) {
+                parts.push(`Limit: Top ${document.getElementById('topN').value || 10}`);
+            }
+            if (meta.inputs.includes('employeeSelect')) {
+                const sel = document.getElementById('empNoFilter');
+                const label = sel.selectedIndex > 0 ? sel.options[sel.selectedIndex].text : 'None selected';
+                parts.push(`Employee: ${label}`);
+            }
+            return parts.length > 0 ? parts.join(' • ') : 'Full master listing';
+        }
+
+        function buildSummaryCounts(reportKey, records, data) {
+            const countLabel = `${records.length} ${records.length === 1 ? 'record' : 'records'}`;
+            if (records.length === 0) return countLabel;
+
+            if (reportKey === 'top-customers' || reportKey === 'top-sales') {
+                const sum = records.reduce((acc, r) => acc + Number(r.totalSales || 0), 0);
+                return `${countLabel} • Total Sales: $${sum.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+            if (reportKey === 'top-products') {
+                const units = records.reduce((acc, r) => acc + Number(r.totalQuantity || 0), 0);
+                const rev = records.reduce((acc, r) => acc + Number(r.totalRevenue || 0), 0);
+                return `${countLabel} • Units Sold: ${units.toLocaleString()} • Total Revenue: $${rev.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+            if (reportKey === 'all-employees') {
+                const activeCount = records.filter(r => !r.sepdate).length;
+                const sepCount = records.length - activeCount;
+                return `${countLabel} • Active: ${activeCount} • Separated: ${sepCount}`;
+            }
+            if (reportKey === 'employee-history' && data?.canViewSalary) {
+                const latestSalary = Number(records[0]?.salary || 0);
+                return `${countLabel} • Latest Salary: $${latestSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+            return countLabel;
+        }
+
         async function executeReportQuery() {
+            if (!currentReport) return;
             const meta = REPORT_METADATA[currentReport];
             const errorContainer = document.getElementById('errorContainer');
             const tbody = document.getElementById('reportTableBody');
             errorContainer.innerText = '';
+
+            document.getElementById('reportTimestamp').innerText = formatGeneratedTimestamp();
+            document.getElementById('reportFilterSummary').innerText = buildFilterSummary(meta);
+
+            if (meta.inputs.includes('employeeSelect') && !document.getElementById('empNoFilter').value) {
+                document.getElementById('reportTableHeader').innerHTML = '';
+                document.getElementById('reportSummaryCounts').innerText = '0 records';
+                tbody.innerHTML = '<tr><td colspan="10" class="py-6 text-center text-gray-400">Select an employee above and click Run Query to view job history.</td></tr>';
+                return;
+            }
 
             const params = new URLSearchParams();
             if (meta.inputs.includes('fromDate') && document.getElementById('fromDate').value) {
@@ -373,19 +495,24 @@
             }
 
             try {
-                const response = await fetch(`${meta.endpoint}?${params.toString()}`, { credentials: 'include' });
+                const queryString = params.toString();
+                const url = queryString ? `${meta.endpoint}?${queryString}` : meta.endpoint;
+                const response = await fetch(url, { credentials: 'include' });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.error || 'Failed to fetch report data.');
 
-                renderReportTable(currentReport, data.records || []);
+                const records = data.records || [];
+                document.getElementById('reportSummaryCounts').innerText = buildSummaryCounts(currentReport, records, data);
+                renderReportTable(currentReport, records, data);
             } catch (err) {
                 console.error('Error fetching report:', err);
+                document.getElementById('reportSummaryCounts').innerText = '0 records';
                 errorContainer.innerText = 'Error generating report: ' + err.message;
                 tbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-red-500 font-medium">${escapeHtml(err.message)}</td></tr>`;
             }
         }
 
-        function renderReportTable(reportKey, records) {
+        function renderReportTable(reportKey, records, data = {}) {
             const thead = document.getElementById('reportTableHeader');
             const tbody = document.getElementById('reportTableBody');
 
@@ -405,10 +532,10 @@
                     </tr>`;
                 tbody.innerHTML = records.map((r, i) => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-semibold text-gray-500 align-middle">${i + 1}</td>
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.custno)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.custname)}</td>
-                        <td class="py-4 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalSales || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-6 font-semibold text-gray-500 align-middle">${i + 1}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.custno)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.custname)}</td>
+                        <td class="py-3.5 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalSales || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>`).join('');
             } else if (reportKey === 'product-master') {
                 thead.innerHTML = `
@@ -420,10 +547,10 @@
                     </tr>`;
                 tbody.innerHTML = records.map(r => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.prodcode)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.description)}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.unit)}</td>
-                        <td class="py-4 px-6 text-right font-semibold text-gray-900 align-middle">$${Number(r.unitprice || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.prodcode)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.description)}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.unit)}</td>
+                        <td class="py-3.5 px-6 text-right font-semibold text-gray-900 align-middle">$${Number(r.unitprice || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>`).join('');
             } else if (reportKey === 'top-products') {
                 thead.innerHTML = `
@@ -436,11 +563,11 @@
                     </tr>`;
                 tbody.innerHTML = records.map((r, i) => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-semibold text-gray-500 align-middle">${i + 1}</td>
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.prodcode)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.description)}</td>
-                        <td class="py-4 px-6 text-right font-medium text-gray-700 align-middle">${Number(r.totalQuantity || 0)}</td>
-                        <td class="py-4 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalRevenue || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-6 font-semibold text-gray-500 align-middle">${i + 1}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.prodcode)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.description)}</td>
+                        <td class="py-3.5 px-6 text-right font-medium text-gray-700 align-middle">${Number(r.totalQuantity || 0).toLocaleString("en-US")}</td>
+                        <td class="py-3.5 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalRevenue || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>`).join('');
             } else if (reportKey === 'active-employees' || reportKey === 'all-employees') {
                 thead.innerHTML = `
@@ -453,13 +580,14 @@
                     </tr>`;
                 tbody.innerHTML = records.map(r => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.empno)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.firstname)} ${escapeHtml(r.lastname)}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.gender || '')}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.hiredate || '')}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${r.sepdate ? escapeHtml(r.sepdate) : '<span class="text-xs text-green-600 font-medium">Active</span>'}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.empno)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.firstname)} ${escapeHtml(r.lastname)}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.gender || '')}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.hiredate || '')}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${r.sepdate ? escapeHtml(r.sepdate) : '<span class="text-xs text-green-600 font-medium">Active</span>'}</td>
                     </tr>`).join('');
             } else if (reportKey === 'employee-history') {
+                const canViewSalary = Boolean(data.canViewSalary);
                 thead.innerHTML = `
                     <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                         <th class="py-3.5 px-6">Emp No</th>
@@ -471,12 +599,16 @@
                     </tr>`;
                 tbody.innerHTML = records.map(r => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.empno)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.empName || '')}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.jobcode)}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.deptcode || '')}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.effdate || '')}</td>
-                        <td class="py-4 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.salary || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.empno)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.empName || '')}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.jobcode)}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.deptcode || '')}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.effdate || '')}</td>
+                        <td class="py-3.5 px-6 text-right font-bold text-gray-900 align-middle">${
+                            canViewSalary && r.salary !== null && r.salary !== undefined
+                                ? `$${Number(r.salary).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                                : '<span class="text-xs text-gray-400 italic font-normal">Restricted</span>'
+                        }</td>
                     </tr>`).join('');
             } else if (reportKey === 'top-sales') {
                 thead.innerHTML = `
@@ -489,29 +621,35 @@
                     </tr>`;
                 tbody.innerHTML = records.map(r => `
                     <tr class="hover:bg-gray-50/80 transition">
-                        <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.transno)}</td>
-                        <td class="py-4 px-6 text-gray-600 align-middle">${escapeHtml(r.salesdate || '')}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.customerName)}</td>
-                        <td class="py-4 px-6 text-gray-900 align-middle">${escapeHtml(r.employeeName)}</td>
-                        <td class="py-4 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalSales || 0).toFixed(2)}</td>
+                        <td class="py-3.5 px-6 font-medium text-gray-900 align-middle">${escapeHtml(r.transno)}</td>
+                        <td class="py-3.5 px-6 text-gray-600 align-middle">${escapeHtml(r.salesdate || '')}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.customerName)}</td>
+                        <td class="py-3.5 px-6 text-gray-900 align-middle">${escapeHtml(r.employeeName)}</td>
+                        <td class="py-3.5 px-6 text-right font-bold text-gray-900 align-middle">$${Number(r.totalSales || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>`).join('');
             }
         }
 
-        function exportToPDF() {
+        async function exportToPDF() {
             const element = document.getElementById('reportPrintArea');
+            element.classList.add('pdf-exporting');
             const opt = {
-                margin:       0.5,
-                filename:     `${currentReport}_report.pdf`,
+                margin:       0.4,
+                filename:     `${currentReport || 'erp'}_report.pdf`,
                 image:        { type: 'jpeg', quality: 0.98 },
-                html2canvas:  { scale: 2 },
-                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' },
+                pagebreak:    { mode: ['avoid-all', 'css', 'legacy'] }
             };
-            html2pdf().set(opt).from(element).save();
+            try {
+                await html2pdf().set(opt).from(element).save();
+            } finally {
+                element.classList.remove('pdf-exporting');
+            }
         }
 
         function escapeHtml(str) {
-            return (str || '').replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
+            return String(str ?? '').replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag));
         }
 
         document.getElementById('logoutBtn').addEventListener('click', async () => {
@@ -523,8 +661,8 @@
             }
         });
     </script>
-  <script src="/js/permissions.js"></script>
-  <script src="/js/layout.js"></script>
+    <script src="/js/permissions.js"></script>
+    <script src="/js/layout.js"></script>
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>

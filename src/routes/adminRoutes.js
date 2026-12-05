@@ -3477,9 +3477,6 @@ const parseReportDate = (value, field) => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         throw new Error(`${field} must use YYYY-MM-DD format.`);
     }
-    if (value < '2010-01-01' || value > '2011-12-31') {
-        throw new Error(`${field} must be between 2010-01-01 and 2011-12-31.`);
-    }
     return value;
 };
 
@@ -3633,7 +3630,7 @@ router.get('/reports/:reportKey', requireAuth, requireReportRight, async (req, r
                     .eq('is_deleted', false)
                     .gte('salesdate', fromDate)
                     .lte('salesdate', toDate),
-                supabase.from('salesdetail').select('transno, prodcode, quantity'),
+                supabase.from('salesdetail').select('transno, prodcode, quantity, unit_price'),
                 supabase.from('pricehist').select('prodcode, unitprice, effdate, is_deleted')
                     .eq('is_deleted', false)
                     .lte('effdate', toDate)
@@ -3669,7 +3666,7 @@ router.get('/reports/:reportKey', requireAuth, requireReportRight, async (req, r
                     return {
                         ...detail,
                         ...sale,
-                        lineTotal: (Number(detail.quantity) || 0) * (Number(price?.unitprice) || 0)
+                        lineTotal: (Number(detail.quantity) || 0) * (Number(detail.unit_price ?? price?.unitprice) || 0)
                     };
                 });
             const amount = line => Number(line.lineTotal) || 0;
@@ -3876,178 +3873,6 @@ router.put('/users/:id/rights', requireAdmin, async (req, res) => {
     } catch (err) {
         console.error('Error updating rights:', err);
         return res.status(500).json({ error: err.message || 'Failed to update rights.' });
-    }
-});
-
-// ---------------------------------------------------------
-// ADDITIONAL REPORTS & LOOKUP ROUTES
-// ---------------------------------------------------------
-
-router.get('/reports/top-customers', requireAuth, async (req, res) => {
-    try {
-        const { topN = 10 } = req.query;
-        const { data, error } = await supabase
-            .from('sales_summary_view')
-            .select('custno, custname, totalSales')
-            .order('totalSales', { ascending: false })
-            .limit(Number(topN));
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching top customers:', err);
-        return res.status(500).json({ error: 'Failed to generate top customers report.' });
-    }
-});
-
-router.get('/reports/product-master', requireAuth, async (req, res) => {
-    try {
-        const { data, error } = await supabase
-            .from('app_product')
-            .select('prodcode, description, unit, unitprice')
-            .order('prodcode', { ascending: true });
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching product master:', err);
-        return res.status(500).json({ error: 'Failed to generate product master list.' });
-    }
-});
-
-router.get('/reports/top-products', requireAuth, async (req, res) => {
-    try {
-        const { topN = 10 } = req.query;
-        const { data, error } = await supabase
-            .from('product_sales_summary')
-            .select('prodcode, description, totalQuantity, totalRevenue')
-            .order('totalRevenue', { ascending: false })
-            .limit(Number(topN));
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching top products:', err);
-        return res.status(500).json({ error: 'Failed to generate top products report.' });
-    }
-});
-
-router.get('/reports/active-employees', requireAuth, async (req, res) => {
-    try {
-        const { data, error } = await supabase
-            .from('app_employee')
-            .select('empno, firstname, lastname, gender, hiredate, sepdate')
-            .is('sepdate', null)
-            .order('empno', { ascending: true });
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching active employees:', err);
-        return res.status(500).json({ error: 'Failed to fetch active employees.' });
-    }
-});
-
-router.get('/reports/all-employees', requireAuth, async (req, res) => {
-    try {
-        const { data, error } = await supabase
-            .from('app_employee')
-            .select('empno, firstname, lastname, gender, hiredate, sepdate')
-            .order('empno', { ascending: true });
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching all employees:', err);
-        return res.status(500).json({ error: 'Failed to fetch employee roster.' });
-    }
-});
-
-router.get('/reports/employee-history', requireAuth, async (req, res) => {
-
-    try {
-        const empNo = String(req.query.empNo || '').trim();
-        if (!empNo) {
-            return res.status(400).json({ error: 'empno is required' });
-        }
-
-        const { data: emp, error: empErr } = await supabase
-            .from('employee')
-            .select('*')
-            .eq('empno', empNo)
-            .maybeSingle();
-
-        if (empErr) throw empErr;
-        if (!emp) {
-            return res.status(404).json({ error: `Employee "${empNo}" not found.` });
-        }
-
-        const { data: history, error: histErr } = await supabase
-            .from('jobhistory')
-            .select('*')
-            .eq('empno', empNo)
-            .order('effdate', { ascending: false });
-
-        if (histErr) throw histErr;
-
-        // Matches requireRight.js session keys (req.session.userId / req.session.user_id)
-        const userId = req.session?.userId ?? req.session?.user_id ?? req.session?.id;
-        const roleId = Number(req.session?.roleId ?? req.session?.role_id ?? 0);
-
-        let canViewSalary = roleId === 1 || roleId === 2 || Boolean(req.session?.isSuperAdmin);
-
-        if (!canViewSalary && userId) {
-            const { data: rightRow, error: rightErr } = await supabase
-                .from('user_rights')
-                .select('action_key')
-                .eq('user_id', String(userId))
-                .eq('module_name', 'human-resources')
-                .eq('action_key', 'view-salary')
-                .eq('is_allowed', true)
-                .eq('is_deleted', false)
-                .limit(1)
-                .maybeSingle();
-
-            if (rightErr) throw rightErr;
-            canViewSalary = Boolean(rightRow);
-        }
-
-        const records = (history || [])
-            .filter(h => !Boolean(h.is_deleted))
-            .map(h => ({
-                empno: emp.empno,
-                jobcode: h.jobcode,
-                deptcode: h.deptcode,
-                effdate: h.effdate,
-                salary: canViewSalary ? h.salary : null,
-                salaryRedacted: !canViewSalary
-            }));
-
-        res.json({ canViewSalary, records });
-    } catch (err) {
-        console.error('Error in employee-history report:', err);
-        res.status(500).json({ error: 'Failed to generate report.' });
-    }
-    console.log('=== VIEW SALARY DEBUG ===', {
-            session: req.session,
-            user: req.user
-        });
-});
-
-router.get('/reports/top-sales', requireAuth, async (req, res) => {
-    try {
-        const { topN = 10 } = req.query;
-        const { data, error } = await supabase
-            .from('sales_transactions_view')
-            .select('transno, salesdate, customerName, employeeName, totalSales')
-            .order('totalSales', { ascending: false })
-            .limit(Number(topN));
-
-        if (error) throw error;
-        return res.status(200).json({ records: data || [] });
-    } catch (err) {
-        console.error('Error fetching top sales:', err);
-        return res.status(500).json({ error: 'Failed to load top sales.' });
     }
 });
 
