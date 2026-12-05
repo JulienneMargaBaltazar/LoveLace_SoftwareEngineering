@@ -2847,55 +2847,125 @@ router.patch('/jobs/:jobcode/restore', requireAuth, requireJobRight('edit-job'),
 // HELPER: Generate Next Sequential Transaction Number
 // ---------------------------------------------------------
 async function generateNextTransNo(supabase) {
-    const year = new Date().getFullYear();
-    const prefix = `SO-${year}-`;
-
     const { data, error } = await supabase
         .from('sales')
         .select('transno')
-        .like('transno', `${prefix}%`)
+        .like('transno', 'TR%')
         .order('transno', { ascending: false })
-        .limit(1);
+        .limit(1)
+        .maybeSingle();
 
     if (error) throw error;
 
-    let nextSequence = 1;
-    if (data && data.length > 0 && data[0].transno) {
-        const parts = data[0].transno.split('-');
-        const lastNum = parseInt(parts[2], 10);
-        if (!isNaN(lastNum)) {
-            nextSequence = lastNum + 1;
-        }
-    }
-
-    return `${prefix}${String(nextSequence).padStart(4, '0')}`;
+    const lastNum = data?.transno ? parseInt(data.transno.replace(/\D/g, ''), 10) || 0 : 0;
+    return `TR${String(lastNum + 1).padStart(6, '0')}`; // e.g., TR000125 (8 chars)
 }
 
 // ---------------------------------------------------------
+// ---------------------------------------------------------
 // SALES MANAGEMENT ROUTES
 // ---------------------------------------------------------
+function toExactMoney(val) {
+    return Number((Math.round((Number(val) + Number.EPSILON) * 100) / 100).toFixed(2));
+}
+
+async function getEffectivePriceAsOf(prodcode, salesDate) {
+    const { data, error } = await supabase
+        .from('pricehist')
+        .select('unitprice, effdate')
+        .eq('prodcode', prodcode)
+        .eq('is_deleted', false)
+        .lte('effdate', salesDate)
+        .order('effdate', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (error) throw error;
+    return data && data.unitprice !== null ? toExactMoney(data.unitprice) : null;
+}
+
+// Requirement 1 & 2: Query effective price as of sales_date; warn/block if unpriced
+router.get('/sales/effective-price', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
+    try {
+        const prodcode = typeof req.query.prodcode === 'string' ? req.query.prodcode.trim() : '';
+        const salesDate = typeof req.query.salesDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.salesDate.trim())
+            ? req.query.salesDate.trim()
+            : TODAY_ISO();
+
+        if (!prodcode) {
+            return res.status(400).json({ success: false, error: 'Product code is required.' });
+        }
+
+        const { data: activeProd, error: prodErr } = await supabase
+            .from('product_active')
+            .select('prodcode, description')
+            .eq('prodcode', prodcode)
+            .maybeSingle();
+
+        if (prodErr) throw prodErr;
+        if (!activeProd) {
+            return res.status(400).json({ success: false, error: `Product ${prodcode} is inactive or does not exist.` });
+        }
+
+        const unitPrice = await getEffectivePriceAsOf(prodcode, salesDate);
+        if (unitPrice === null) {
+            return res.status(400).json({
+                success: false,
+                unpriced: true,
+                error: `Product ${prodcode} has no effective price on or before ${salesDate}.`
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            prodcode,
+            description: activeProd.description || '',
+            salesDate,
+            unit_price: unitPrice
+        });
+    } catch (err) {
+        console.error('Error fetching effective price:', err.message);
+        return res.status(500).json({ success: false, error: 'Failed to verify effective product price.' });
+    }
+});
 
 // Requirement 2 & 3: Enforce permission & populate active dropdowns
 router.get('/sales/options', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
     try {
-        const [customerRes, employeeRes, productRes] = await Promise.all([
+        const [customerRes, employeeRes, productRes, activeMasterRes] = await Promise.all([
             supabase.from('customer_active').select('custno, custname').order('custname'),
             supabase.from('employee_active').select('empno, firstname, lastname').order('lastname'),
-            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false })
+            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false }),
+            supabase.from('product_active').select('prodcode, description').order('prodcode')
         ]);
 
         if (customerRes.error) throw customerRes.error;
         if (employeeRes.error) throw employeeRes.error;
         if (productRes.error) throw productRes.error;
+        if (activeMasterRes.error && activeMasterRes.error.code !== '42P01') throw activeMasterRes.error;
 
-        // Deduplicate products while preserving their latest active price for UI previews
+        // Deduplicate products while preserving their latest active price and description for UI previews
         const productMap = new Map();
         (productRes.data || []).forEach(p => {
             if (!productMap.has(p.prodcode)) {
                 productMap.set(p.prodcode, {
                     prodcode: p.prodcode,
-                    unitprice: Number(p.unitprice) || 0
+                    description: '',
+                    unitprice: toExactMoney(p.unitprice || 0)
                 });
+            }
+        });
+
+        // Include active products even if unpriced so selecting them triggers the Requirement 2 UI warning
+        (activeMasterRes.data || []).forEach(p => {
+            if (!productMap.has(p.prodcode)) {
+                productMap.set(p.prodcode, {
+                    prodcode: p.prodcode,
+                    description: p.description || '',
+                    unitprice: null
+                });
+            } else {
+                productMap.get(p.prodcode).description = p.description || '';
             }
         });
 
@@ -2913,9 +2983,12 @@ router.get('/sales/options', requireAuth, requireModuleRight('sales', 'add-sale'
     }
 });
 
-// Requirement 2 & 3: Sequential transno (SO-YYYY-XXXX) & Add permission enforcement
+// Requirement 2 & 3: Sequential transno (SO-YYYY-XXXX), effective price snapshotting & Add permission enforcement
 router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
-    const { custno, empno, items } = req.body;
+    const { custno, empno, salesdate, items } = req.body;
+    const effectiveSalesDate = typeof salesdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(salesdate.trim())
+        ? salesdate.trim()
+        : TODAY_ISO();
 
     if (!custno || !empno || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({
@@ -2923,55 +2996,330 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
         });
     }
 
-    const normalizedItems = items.map(item => ({
-        prodcode: typeof item?.prodcode === 'string' ? item.prodcode.trim() : '',
-        quantity: Number(item?.quantity)
-    }));
-
-    if (normalizedItems.some(item => !item.prodcode || !Number.isInteger(item.quantity) || item.quantity <= 0)) {
-        return res.status(400).json({
-            error: 'Each sale item must include a product code and a positive whole-number quantity.'
-        });
+    // Validate and cleanly merge duplicate product rows
+    const mergedQuantityMap = new Map();
+    for (const item of items) {
+        const prodcode = typeof item?.prodcode === 'string' ? item.prodcode.trim() : '';
+        const quantity = Number(item?.quantity);
+        if (!prodcode || !Number.isInteger(quantity) || quantity <= 0) {
+            return res.status(400).json({
+                error: 'Each sale item must include a product code and a positive whole-number quantity.'
+            });
+        }
+        mergedQuantityMap.set(prodcode, (mergedQuantityMap.get(prodcode) || 0) + quantity);
     }
 
+    const uniqueProdcodes = Array.from(mergedQuantityMap.keys());
+
     try {
-        const [customerRes, employeeRes, priceRes] = await Promise.all([
+        const [customerRes, employeeRes, activeProdRes] = await Promise.all([
             supabase.from('customer_active').select('custno').eq('custno', custno).maybeSingle(),
             supabase.from('employee_active').select('empno').eq('empno', empno).maybeSingle(),
-            supabase.from('pricehist_active').select('prodcode').in(
-                'prodcode',
-                [...new Set(normalizedItems.map(item => item.prodcode))]
-            )
+            supabase.from('product_active').select('prodcode').in('prodcode', uniqueProdcodes)
         ]);
 
         if (customerRes.error) throw customerRes.error;
         if (employeeRes.error) throw employeeRes.error;
-        if (priceRes.error) throw priceRes.error;
+        if (activeProdRes.error) throw activeProdRes.error;
         if (!customerRes.data) return res.status(400).json({ error: 'Selected customer is not active.' });
         if (!employeeRes.data) return res.status(400).json({ error: 'Selected employee is not active.' });
 
-        const activeProducts = new Set((priceRes.data || []).map(product => product.prodcode));
-        const missingProduct = normalizedItems.find(item => !activeProducts.has(item.prodcode));
-        if (missingProduct) {
-            return res.status(400).json({ error: `Product ${missingProduct.prodcode} is not active or has no price.` });
+        const activeProductSet = new Set((activeProdRes.data || []).map(p => p.prodcode));
+        const normalizedItems = [];
+
+        for (const [prodcode, quantity] of mergedQuantityMap.entries()) {
+            if (!activeProductSet.has(prodcode)) {
+                return res.status(400).json({ error: `Product ${prodcode} is not active.` });
+            }
+
+            const effectiveUnitPrice = await getEffectivePriceAsOf(prodcode, effectiveSalesDate);
+            if (effectiveUnitPrice === null) {
+                return res.status(400).json({
+                    error: `Product ${prodcode} has no effective price on or before ${effectiveSalesDate}.`
+                });
+            }
+
+            const lineTotal = toExactMoney(quantity * effectiveUnitPrice);
+            normalizedItems.push({
+                prodcode,
+                quantity,
+                unit_price: effectiveUnitPrice,
+                line_total: lineTotal
+            });
         }
 
-        const transno = await generateNextTransNo(supabase);
+const transno = await generateNextTransNo(supabase);
 
-        const { data: sale, error: saleError } = await supabase.rpc('create_sale_transaction', {
-            p_transno: transno,
-            p_salesdate: TODAY_ISO(),
-            p_custno: custno,
-            p_empno: empno,
-            p_items: normalizedItems
-        });
+        const { data: sale, error: saleError } = await supabase
+            .from('sales')
+            .insert({
+                transno,
+                salesdate: effectiveSalesDate,
+                custno,
+                empno
+            })
+            .select()
+            .single();
 
         if (saleError) throw saleError;
 
-        res.status(201).json({ success: true, transno, sale });
+        const detailRows = normalizedItems.map(item => ({
+            transno,
+            prodcode: item.prodcode,
+            quantity: item.quantity,
+            unit_price: item.unit_price
+        }));
+
+        const { error: detailError } = await supabase
+            .from('salesdetail')
+            .insert(detailRows);
+
+        if (detailError) {
+            await supabase.from('sales').delete().eq('transno', transno);
+            throw detailError;
+        }
+
+        res.status(201).json({ success: true, transno, sale, items: normalizedItems });
     } catch (err) {
         console.error('Error creating sale:', err.message);
         res.status(500).json({ error: 'Failed to create sale transaction.' });
+    }
+});
+
+// Fetch sale header + snapshotted line items + remaining balance for editing/details
+router.get('/sales/:transno/details', requireAuth, async (req, res) => {
+    try {
+        const { transno } = req.params;
+
+        const [saleRes, detailRes, paymentRes] = await Promise.all([
+            supabase.from('sales').select('transno, salesdate, custno, empno, is_deleted').eq('transno', transno).maybeSingle(),
+            supabase.from('salesdetail_active').select('*').eq('transno', transno),
+            supabase.from('payment').select('amount, is_deleted').eq('transno', transno)
+        ]);
+
+        if (saleRes.error) throw saleRes.error;
+        if (!saleRes.data) return res.status(404).json({ error: 'Sale transaction not found.' });
+        if (detailRes.error) throw detailRes.error;
+        if (paymentRes.error && paymentRes.error.code !== '42P01') throw paymentRes.error;
+
+        const effectiveSalesDate = String(saleRes.data.salesdate).slice(0, 10);
+        const items = [];
+        let totalAmount = 0;
+
+        for (const row of (detailRes.data || [])) {
+            const unitPrice = row.unit_price !== undefined && row.unit_price !== null
+                ? toExactMoney(row.unit_price)
+                : (await getEffectivePriceAsOf(row.prodcode, effectiveSalesDate)) || 0;
+            const quantity = Number(row.quantity) || 0;
+            const lineTotal = toExactMoney(quantity * unitPrice);
+            totalAmount = toExactMoney(totalAmount + lineTotal);
+
+            items.push({
+                prodcode: row.prodcode,
+                quantity,
+                unit_price: unitPrice,
+                line_total: lineTotal
+            });
+        }
+
+        const paidAmount = (paymentRes.data || [])
+            .filter(p => p.is_deleted !== true)
+            .reduce((sum, p) => toExactMoney(sum + (Number(p.amount) || 0)), 0);
+
+        const balanceDue = toExactMoney(Math.max(0, totalAmount - paidAmount));
+
+        return res.status(200).json({
+            success: true,
+            sale: {
+                ...saleRes.data,
+                totalAmount,
+                paidAmount,
+                balanceDue
+            },
+            items
+        });
+    } catch (err) {
+        console.error('Error fetching sale details:', err.message);
+        return res.status(500).json({ error: 'Failed to load sale details.' });
+    }
+});
+
+// Requirement 3: Update line item quantities or delete items while preserving snapshotted unit_price
+router.put('/sales/:transno/items', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
+    try {
+        const { transno } = req.params;
+        const { items } = req.body;
+
+        if (!Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({ error: 'A sale must retain at least one line item.' });
+        }
+
+        const { data: sale, error: saleErr } = await supabase
+            .from('sales')
+            .select('transno, salesdate, is_deleted')
+            .eq('transno', transno)
+            .maybeSingle();
+
+        if (saleErr) throw saleErr;
+        if (!sale || sale.is_deleted) return res.status(404).json({ error: 'Active sale transaction not found.' });
+
+        const effectiveSalesDate = String(sale.salesdate).slice(0, 10);
+
+        // Read existing details so existing rows retain their original snapshotted unit_price
+        const { data: existingRows, error: existErr } = await supabase
+            .from('salesdetail')
+            .select('*')
+            .eq('transno', transno);
+
+        if (existErr) throw existErr;
+
+        const existingMap = new Map((existingRows || []).map(r => [r.prodcode, r]));
+        const mergedMap = new Map();
+
+        for (const item of items) {
+            const prodcode = typeof item?.prodcode === 'string' ? item.prodcode.trim() : '';
+            const quantity = Number(item?.quantity);
+            if (!prodcode || !Number.isInteger(quantity) || quantity <= 0) {
+                return res.status(400).json({ error: 'Each line item requires a valid product and positive quantity.' });
+            }
+            mergedMap.set(prodcode, (mergedMap.get(prodcode) || 0) + quantity);
+        }
+
+        const updatedItems = [];
+        let newTotalAmount = 0;
+
+        for (const [prodcode, quantity] of mergedMap.entries()) {
+            const existing = existingMap.get(prodcode);
+            let unitPrice = existing && existing.unit_price !== undefined && existing.unit_price !== null
+                ? toExactMoney(existing.unit_price)
+                : await getEffectivePriceAsOf(prodcode, effectiveSalesDate);
+
+            if (unitPrice === null) {
+                return res.status(400).json({
+                    error: `Product ${prodcode} has no effective price on or before ${effectiveSalesDate}.`
+                });
+            }
+
+            const lineTotal = toExactMoney(quantity * unitPrice);
+            newTotalAmount = toExactMoney(newTotalAmount + lineTotal);
+            updatedItems.push({ prodcode, quantity, unit_price: unitPrice, line_total: lineTotal });
+        }
+
+        // Soft-delete or remove items no longer in the list
+        for (const oldRow of (existingRows || [])) {
+            if (!mergedMap.has(oldRow.prodcode)) {
+                if ('is_deleted' in oldRow) {
+                    const { error: softDelErr } = await supabase
+                        .from('salesdetail')
+                        .update({ is_deleted: true })
+                        .eq('transno', transno)
+                        .eq('prodcode', oldRow.prodcode);
+                    if (softDelErr) throw softDelErr;
+                } else {
+                    const { error: hardDelErr } = await supabase
+                        .from('salesdetail')
+                        .delete()
+                        .eq('transno', transno)
+                        .eq('prodcode', oldRow.prodcode);
+                    if (hardDelErr) throw hardDelErr;
+                }
+            }
+        }
+
+        // Upsert/update remaining merged line items with their snapshotted unit_price
+        for (const item of updatedItems) {
+            const existing = existingMap.get(item.prodcode);
+            if (existing) {
+                const updateFields = { quantity: item.quantity };
+                if ('unit_price' in existing) updateFields.unit_price = item.unit_price;
+                if ('is_deleted' in existing) updateFields.is_deleted = false;
+
+                const { error: updErr } = await supabase
+                    .from('salesdetail')
+                    .update(updateFields)
+                    .eq('transno', transno)
+                    .eq('prodcode', item.prodcode);
+                if (updErr) throw updErr;
+            } else {
+                const insertRow = {
+                    transno,
+                    prodcode: item.prodcode,
+                    quantity: item.quantity,
+                    unit_price: item.unit_price
+                };
+                const { error: insErr } = await supabase.from('salesdetail').insert([insertRow]);
+                if (insErr) {
+                    // Fallback if unit_price column is not yet added on salesdetail
+                    const { error: fallbackErr } = await supabase
+                        .from('salesdetail')
+                        .insert([{ transno, prodcode: item.prodcode, quantity: item.quantity }]);
+                    if (fallbackErr) throw fallbackErr;
+                }
+            }
+        }
+
+        const { data: paymentRes } = await supabase
+            .from('payment')
+            .select('amount, is_deleted')
+            .eq('transno', transno);
+
+        const paidAmount = (paymentRes || [])
+            .filter(p => p.is_deleted !== true)
+            .reduce((sum, p) => toExactMoney(sum + (Number(p.amount) || 0)), 0);
+
+        const balanceDue = toExactMoney(Math.max(0, newTotalAmount - paidAmount));
+
+        return res.status(200).json({
+            success: true,
+            transno,
+            totalAmount: newTotalAmount,
+            balanceDue,
+            items: updatedItems
+        });
+    } catch (err) {
+        console.error('Error updating sale items:', err.message);
+        return res.status(500).json({ error: 'Failed to update sale line items.' });
+    }
+});
+
+router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
+    try {
+        const transno = String(req.params.transno || '').trim();
+        if (!transno) {
+            return res.status(400).json({ error: 'Transaction number is required.' });
+        }
+
+        const { data: sale, error: saleErr } = await supabase
+            .from('sales')
+            .select('transno, is_deleted')
+            .eq('transno', transno)
+            .maybeSingle();
+
+        if (saleErr) throw saleErr;
+        if (!sale || sale.is_deleted) {
+            return res.status(404).json({ error: 'Active sale transaction not found.' });
+        }
+
+        // Soft-delete child salesdetail rows
+        const { error: detErr } = await supabase
+            .from('salesdetail')
+            .update({ is_deleted: true })
+            .eq('transno', transno);
+
+        if (detErr) throw detErr;
+
+        // Soft-delete sale header
+        const { error: delErr } = await supabase
+            .from('sales')
+            .update({ is_deleted: true })
+            .eq('transno', transno);
+
+        if (delErr) throw delErr;
+
+        return res.status(200).json({ success: true, transno });
+    } catch (err) {
+        console.error('Error deleting sale:', err.message);
+        return res.status(500).json({ error: 'Failed to delete sale transaction.' });
     }
 });
 
@@ -2997,8 +3345,8 @@ router.get('/sales', requireAuth, async (req, res) => {
             salesQuery,
             supabase.from('customer').select('custno, custname'),
             supabase.from('employee').select('empno, firstname, lastname'),
-            supabase.from('salesdetail_active').select('transno, prodcode, quantity'),
-            supabase.from('pricehist_active').select('prodcode, unitprice, effdate').order('effdate', { ascending: false }),
+            supabase.from('salesdetail_active').select('*'),
+            supabase.from('pricehist').select('prodcode, unitprice, effdate, is_deleted').eq('is_deleted', false).order('effdate', { ascending: false }),
             // Adjust table/column names if your payments table uses different identifiers
             supabase.from('payment').select('transno, amount, is_deleted')
         ]);
@@ -3018,24 +3366,34 @@ router.get('/sales', requireAuth, async (req, res) => {
             employeeMap[e.empno] = `${e.firstname || ''} ${e.lastname || ''}`.trim();
         });
 
-        const latestPrices = {};
+        const saleDateMap = {};
+        (salesRes.data || []).forEach(s => { saleDateMap[s.transno] = String(s.salesdate || '').slice(0, 10); });
+
+        const pricesByProd = {};
         (priceRes.data || []).forEach(p => {
-            if (!latestPrices[p.prodcode]) {
-                latestPrices[p.prodcode] = Number(p.unitprice) || 0;
-            }
+            pricesByProd[p.prodcode] ||= [];
+            pricesByProd[p.prodcode].push(p);
         });
 
         const totalsMap = {};
         (lineRes.data || []).forEach(item => {
-            const unitPrice = latestPrices[item.prodcode] || 0;
-            const lineTotal = (Number(item.quantity) || 0) * unitPrice;
-            totalsMap[item.transno] = (totalsMap[item.transno] || 0) + lineTotal;
+            // Use snapshotted unit_price if present; otherwise resolve historical effective price as of salesdate
+            let unitPrice = 0;
+            if (item.unit_price !== undefined && item.unit_price !== null) {
+                unitPrice = toExactMoney(item.unit_price);
+            } else {
+                const sDate = saleDateMap[item.transno] || '';
+                const matched = (pricesByProd[item.prodcode] || []).find(p => p.effdate <= sDate);
+                unitPrice = matched ? toExactMoney(matched.unitprice) : 0;
+            }
+            const lineTotal = toExactMoney((Number(item.quantity) || 0) * unitPrice);
+            totalsMap[item.transno] = toExactMoney((totalsMap[item.transno] || 0) + lineTotal);
         });
 
         const paidMap = {};
         (paymentRes.data || []).forEach(pay => {
             if (pay.is_deleted !== true) {
-                paidMap[pay.transno] = (paidMap[pay.transno] || 0) + (Number(pay.amount) || 0);
+                paidMap[pay.transno] = toExactMoney((paidMap[pay.transno] || 0) + (Number(pay.amount) || 0));
             }
         });
 
@@ -3045,9 +3403,9 @@ router.get('/sales', requireAuth, async (req, res) => {
         const formattedSales = (salesRes.data || [])
             .map(sale => {
                 const isDeleted = sale.is_deleted === true;
-                const totalAmount = isDeleted ? 0.00 : (totalsMap[sale.transno] || 0.00);
-                const totalPaid = isDeleted ? 0.00 : (paidMap[sale.transno] || 0.00);
-                const balanceDue = isDeleted ? 0.00 : Math.max(0, totalAmount - totalPaid);
+                const totalAmount = isDeleted ? 0.00 : toExactMoney(totalsMap[sale.transno] || 0.00);
+                const totalPaid = isDeleted ? 0.00 : toExactMoney(paidMap[sale.transno] || 0.00);
+                const balanceDue = isDeleted ? 0.00 : toExactMoney(Math.max(0, totalAmount - totalPaid));
 
                 let computedStatus = 'Completed';
                 if (isDeleted) {
@@ -3393,7 +3751,6 @@ router.delete('/reports/rights/:userId/:reportKey', requireAdmin, async (req, re
     }
     res.status(204).send();
 });
-
 // ---------------------------------------------------------
 // GRANULAR RIGHTS MANAGEMENT ROUTES (Protected by requireAdmin)
 // ---------------------------------------------------------

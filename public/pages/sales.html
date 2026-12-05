@@ -216,38 +216,104 @@
 
     <!-- NEW SALE MODAL -->
     <div id="newSaleModal" class="fixed inset-0 bg-gray-900/50 hidden items-center justify-center z-50 p-4">
-        <div class="bg-white rounded-xl max-w-lg w-full shadow-xl overflow-hidden border border-gray-200">
+        <div class="bg-white rounded-xl max-w-3xl w-full shadow-xl overflow-hidden border border-gray-200">
             <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                <h3 class="font-bold text-gray-900 text-base">Record New Sale Transaction</h3>
+                <h3 id="saleModalTitle" class="font-bold text-gray-900 text-base">Record New Sale Transaction</h3>
                 <button onclick="closeNewSaleModal()" class="text-gray-400 hover:text-gray-600"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
-            <form id="newSaleForm" onsubmit="handleCreateSale(event)" class="p-6 space-y-4">
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Transaction Number (Auto-Assigned)</label>
-                    <input type="text" id="nextTransNoPreview" readonly class="w-full px-3 py-2 text-sm font-mono font-semibold text-blue-700 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed" value="SO-2026-0001">
+            <form id="newSaleForm" onsubmit="handleSaveSale(event)" class="p-6 space-y-4 max-h-[85vh] overflow-y-auto">
+                <!-- Sale Header Fields -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Transaction Number (Auto-Assigned)</label>
+                        <input type="text" id="nextTransNoPreview" readonly class="w-full px-3 py-2 text-sm font-mono font-semibold text-blue-700 bg-gray-50 border border-gray-200 rounded-lg cursor-not-allowed" value="TR000001">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Sales Date</label>
+                        <input type="date" id="salesDateInput" onchange="handleSalesDateChange()" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Customer (Active Only)</label>
+                        <select id="custnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Select Customer...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Salesperson (Active Only)</label>
+                        <select id="empnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="">Select Salesperson...</option>
+                        </select>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Customer (Active Only)</label>
-                    <select id="custnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="">Select Customer...</option>
-                    </select>
+
+                <!-- Add Line Item Controls (Requirement 1 & 2) -->
+                <div class="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+                    <div class="text-xs font-bold text-gray-700 uppercase tracking-wider">Add Line Item</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                        <div class="sm:col-span-5">
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Active Product</label>
+                            <select id="prodcodeSelect" onchange="fetchEffectivePriceForSelection()" class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                <option value="">Select Product...</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Qty</label>
+                            <input type="number" id="quantityInput" value="1" min="1" oninput="updateDraftLinePreview()" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Unit Price</label>
+                            <input type="text" id="unitPriceInput" readonly placeholder="0.00" class="w-full px-3 py-2 text-sm font-mono bg-gray-100 text-gray-800 border border-gray-300 rounded-lg cursor-not-allowed">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <button type="button" id="addLineItemBtn" onclick="addLineItemToSale()" disabled class="w-full px-3 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-300 disabled:cursor-not-allowed rounded-lg transition">
+                                + Add Item (<span id="draftLineTotalPreview">0.00</span>)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Requirement 2: Warning Banner for Unpriced Products -->
+                    <div id="priceWarningBanner" class="hidden flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-300 rounded-md px-3 py-2">
+                        <i class="fa-solid fa-triangle-exclamation text-amber-600"></i>
+                        <span id="priceWarningText"></span>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Salesperson (Active Only)</label>
-                    <select id="empnoSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="">Select Salesperson...</option>
-                    </select>
+
+                <!-- Line Items Table (Requirement 3) -->
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-gray-100 text-gray-700 uppercase font-semibold border-b border-gray-200">
+                            <tr>
+                                <th class="py-2.5 px-4">Product</th>
+                                <th class="py-2.5 px-4 text-right">Unit Price (Snapshot)</th>
+                                <th class="py-2.5 px-4 text-center w-28">Quantity</th>
+                                <th class="py-2.5 px-4 text-right">Line Total</th>
+                                <th class="py-2.5 px-4 text-right">Remove</th>
+                            </tr>
+                        </thead>
+                        <tbody id="saleLineItemsBody" class="divide-y divide-gray-100">
+                            <tr>
+                                <td colspan="5" class="py-4 text-center text-gray-400">No line items added yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Product Code (Item)</label>
-                    <select id="prodcodeSelect" required class="w-full px-3 py-2 text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        <option value="">Select Product...</option>
-                    </select>
+
+                <!-- Live Recalculated Header Totals (Requirement 3) -->
+                <div class="flex flex-col sm:flex-row sm:justify-end gap-4 bg-blue-50/60 border border-blue-100 rounded-lg px-4 py-3 text-xs">
+                    <div class="flex items-center justify-between sm:justify-start gap-2">
+                        <span class="font-semibold text-gray-600 uppercase">Sale Total:</span>
+                        <span id="modalHeaderTotal" class="font-mono font-bold text-sm text-gray-900">0.00</span>
+                    </div>
+                    <div class="flex items-center justify-between sm:justify-start gap-2">
+                        <span class="font-semibold text-gray-600 uppercase">Paid:</span>
+                        <span id="modalPaidAmount" class="font-mono font-semibold text-sm text-green-700">0.00</span>
+                    </div>
+                    <div class="flex items-center justify-between sm:justify-start gap-2">
+                        <span class="font-semibold text-gray-600 uppercase">Remaining Balance:</span>
+                        <span id="modalBalanceDue" class="font-mono font-bold text-sm text-blue-700">0.00</span>
+                    </div>
                 </div>
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">Quantity</label>
-                    <input type="number" id="quantityInput" value="1" min="1" required class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
-                </div>
+
                 <div id="modalError" class="text-xs text-red-600 font-medium"></div>
                 <div class="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
                     <button type="button" onclick="closeNewSaleModal()" class="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition">Cancel</button>
@@ -257,7 +323,7 @@
         </div>
     </div>
 
-    <!-- Script Logic -->
+   <!-- Script Logic -->
     <script>
         let salesData = [];
         let currentFilterTab = 'all';
@@ -349,19 +415,17 @@
         }
 
         function computeNextTransNoPreview() {
-            const year = new Date().getFullYear();
-            const prefix = `SO-${year}-`;
             let maxSeq = 0;
 
             (salesData || []).forEach(s => {
-                const t = String(s.transno || '');
-                if (t.startsWith(prefix)) {
-                    const num = parseInt(t.split('-')[2], 10);
+                const t = String(s.transno || '').trim();
+                if (/^TR\d+$/i.test(t)) {
+                    const num = parseInt(t.replace(/\D/g, ''), 10);
                     if (!isNaN(num) && num > maxSeq) maxSeq = num;
                 }
             });
 
-            return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+            return `TR${String(maxSeq + 1).padStart(6, '0')}`;
         }
 
         async function fetchSalesRecords() {
@@ -481,14 +545,106 @@
             filterSales();
         }
 
+        // ============================================================
+        // LINE ITEMS, EFFECTIVE PRICING & EXACT DECIMAL CALCULATIONS
+        // ============================================================
+        let saleLineItems = [];
+        let editingTransNo = null;
+        let editingPaidAmountCents = 0;
+        let currentDraftUnitPriceCents = null;
+        let activeProductsMap = new Map();
+
+        function toCents(amount) {
+            return Math.round((Number(amount) + Number.EPSILON) * 100);
+        }
+
+        function fromCents(cents) {
+            return (Math.round(cents) / 100).toFixed(2);
+        }
+
         async function openNewSaleModal() {
             if (!canAddSale) return;
 
+            editingTransNo = null;
+            editingPaidAmountCents = 0;
+            saleLineItems = [];
+            currentDraftUnitPriceCents = null;
+
+            document.getElementById('saleModalTitle').innerText = 'Record New Sale Transaction';
             document.getElementById('newSaleModal').classList.remove('hidden');
             document.getElementById('newSaleModal').classList.add('flex');
             document.getElementById('modalError').innerText = '';
+            document.getElementById('priceWarningBanner').classList.add('hidden');
             document.getElementById('nextTransNoPreview').value = computeNextTransNoPreview();
-            
+
+            const todayStr = new Date().toISOString().slice(0, 10);
+            const dateInput = document.getElementById('salesDateInput');
+            dateInput.value = todayStr;
+            dateInput.disabled = false;
+            document.getElementById('custnoSelect').disabled = false;
+            document.getElementById('empnoSelect').disabled = false;
+
+            resetDraftLineInputs();
+            renderLineItemsTable();
+            await loadSaleFormOptions();
+        }
+
+        async function openEditSale(transno) {
+            if (!canAddSale) return;
+
+            editingTransNo = transno;
+            saleLineItems = [];
+            currentDraftUnitPriceCents = null;
+
+            document.getElementById('saleModalTitle').innerText = `Edit Sale Line Items (${transno})`;
+            document.getElementById('newSaleModal').classList.remove('hidden');
+            document.getElementById('newSaleModal').classList.add('flex');
+            document.getElementById('modalError').innerText = '';
+            document.getElementById('priceWarningBanner').classList.add('hidden');
+            document.getElementById('nextTransNoPreview').value = transno;
+
+            resetDraftLineInputs();
+            await loadSaleFormOptions();
+
+            try {
+                const res = await fetch(`/api/admin/sales/${encodeURIComponent(transno)}/details`, { credentials: 'include' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load sale details.');
+
+                const sale = data.sale;
+                const dateInput = document.getElementById('salesDateInput');
+                dateInput.value = String(sale.salesdate || '').slice(0, 10);
+                dateInput.disabled = true;
+
+                const custSelect = document.getElementById('custnoSelect');
+                custSelect.value = sale.custno || '';
+                custSelect.disabled = true;
+
+                const empSelect = document.getElementById('empnoSelect');
+                empSelect.value = sale.empno || '';
+                empSelect.disabled = true;
+
+                editingPaidAmountCents = toCents(sale.paidAmount || 0);
+
+                saleLineItems = (data.items || []).map(item => {
+                    const unitCents = toCents(item.unit_price);
+                    const qty = parseInt(item.quantity, 10) || 1;
+                    return {
+                        prodcode: item.prodcode,
+                        description: activeProductsMap.get(item.prodcode) || '',
+                        quantity: qty,
+                        unitPriceCents: unitCents,
+                        lineTotalCents: unitCents * qty
+                    };
+                });
+
+                renderLineItemsTable();
+            } catch (err) {
+                document.getElementById('modalError').innerText = err.message;
+            }
+        }
+
+        async function loadSaleFormOptions() {
             try {
                 const res = await fetch('/api/admin/sales/options', { credentials: 'include' });
                 const data = await res.json();
@@ -502,47 +658,228 @@
                 empSelect.innerHTML = '<option value="">Select Salesperson...</option>' + 
                     (data.employees || []).map(e => `<option value="${escapeHtml(e.empno)}">${escapeHtml(e.empname)} (${escapeHtml(e.empno)})</option>`).join('');
 
+                activeProductsMap = new Map();
                 const productSelect = document.getElementById('prodcodeSelect');
                 productSelect.innerHTML = '<option value="">Select Product...</option>' +
-                    (data.products || []).map(p => `<option value="${escapeHtml(p.prodcode)}">${escapeHtml(p.prodcode)}${p.unitprice ? ' - ' + Number(p.unitprice).toFixed(2) : ''}</option>`).join('');
+                    (data.products || []).map(p => {
+                        activeProductsMap.set(p.prodcode, p.description || '');
+                        return `<option value="${escapeHtml(p.prodcode)}">${escapeHtml(p.prodcode)}${p.description ? ' - ' + escapeHtml(p.description) : ''}</option>`;
+                    }).join('');
             } catch (err) {
                 document.getElementById('modalError').innerText = 'Could not load form options: ' + err.message;
             }
+        }
+
+        function resetDraftLineInputs() {
+            document.getElementById('prodcodeSelect').value = '';
+            document.getElementById('quantityInput').value = '1';
+            document.getElementById('unitPriceInput').value = '';
+            document.getElementById('draftLineTotalPreview').innerText = '0.00';
+            document.getElementById('addLineItemBtn').disabled = true;
+            currentDraftUnitPriceCents = null;
+        }
+
+        async function handleSalesDateChange() {
+            if (document.getElementById('prodcodeSelect').value) {
+                await fetchEffectivePriceForSelection();
+            }
+        }
+
+        async function fetchEffectivePriceForSelection() {
+            const prodcode = document.getElementById('prodcodeSelect').value.trim();
+            const salesDate = document.getElementById('salesDateInput').value;
+            const unitPriceInput = document.getElementById('unitPriceInput');
+            const addBtn = document.getElementById('addLineItemBtn');
+            const warningBanner = document.getElementById('priceWarningBanner');
+            const warningText = document.getElementById('priceWarningText');
+
+            warningBanner.classList.add('hidden');
+            warningText.innerText = '';
+            unitPriceInput.value = '';
+            currentDraftUnitPriceCents = null;
+            addBtn.disabled = true;
+            document.getElementById('draftLineTotalPreview').innerText = '0.00';
+
+            if (!prodcode) return;
+
+            if (!salesDate) {
+                warningText.innerText = 'Please select a Sales Date before choosing a product.';
+                warningBanner.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const params = new URLSearchParams({ prodcode, salesDate });
+                const res = await fetch(`/api/admin/sales/effective-price?${params.toString()}`, { credentials: 'include' });
+                const data = await res.json();
+
+                if (!res.ok || !data.success || data.unit_price === null || data.unit_price === undefined) {
+                    warningText.innerText = data.error || `Cannot add ${prodcode}: no effective price exists on or before ${salesDate}.`;
+                    warningBanner.classList.remove('hidden');
+                    addBtn.disabled = true;
+                    return;
+                }
+
+                currentDraftUnitPriceCents = toCents(data.unit_price);
+                unitPriceInput.value = fromCents(currentDraftUnitPriceCents);
+                addBtn.disabled = false;
+                updateDraftLinePreview();
+            } catch (err) {
+                warningText.innerText = 'Unable to verify product price: ' + err.message;
+                warningBanner.classList.remove('hidden');
+                addBtn.disabled = true;
+            }
+        }
+
+        function updateDraftLinePreview() {
+            const qty = Math.max(1, parseInt(document.getElementById('quantityInput').value, 10) || 1);
+            if (currentDraftUnitPriceCents === null) {
+                document.getElementById('draftLineTotalPreview').innerText = '0.00';
+                return;
+            }
+            document.getElementById('draftLineTotalPreview').innerText = fromCents(currentDraftUnitPriceCents * qty);
+        }
+
+        function addLineItemToSale() {
+            const prodcode = document.getElementById('prodcodeSelect').value.trim();
+            const salesDate = document.getElementById('salesDateInput').value;
+            const qty = parseInt(document.getElementById('quantityInput').value, 10);
+
+            if (!prodcode || currentDraftUnitPriceCents === null || isNaN(qty) || qty < 1) {
+                const warningBanner = document.getElementById('priceWarningBanner');
+                const warningText = document.getElementById('priceWarningText');
+                warningText.innerText = `Cannot add ${prodcode || 'item'}: no effective price exists on or before ${salesDate || 'the selected date'}.`;
+                warningBanner.classList.remove('hidden');
+                return;
+            }
+
+            const existingIndex = saleLineItems.findIndex(item => item.prodcode === prodcode);
+            if (existingIndex !== -1) {
+                const existing = saleLineItems[existingIndex];
+                existing.quantity += qty;
+                existing.lineTotalCents = existing.unitPriceCents * existing.quantity;
+            } else {
+                saleLineItems.push({
+                    prodcode,
+                    description: activeProductsMap.get(prodcode) || '',
+                    quantity: qty,
+                    unitPriceCents: currentDraftUnitPriceCents,
+                    lineTotalCents: currentDraftUnitPriceCents * qty
+                });
+            }
+
+            resetDraftLineInputs();
+            renderLineItemsTable();
+        }
+
+        function updateLineItemQuantity(index, newQtyValue, isBlur = false) {
+            const item = saleLineItems[index];
+            if (!item) return;
+
+            let qty = parseInt(newQtyValue, 10);
+            if (isNaN(qty) || qty < 1) {
+                if (!isBlur) return;
+                qty = 1;
+            }
+
+            item.quantity = qty;
+            item.lineTotalCents = item.unitPriceCents * qty;
+            renderLineItemsTable();
+        }
+
+        function removeLineItem(index) {
+            saleLineItems.splice(index, 1);
+            renderLineItemsTable();
+        }
+
+        function renderLineItemsTable() {
+            const tbody = document.getElementById('saleLineItemsBody');
+
+            if (saleLineItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-4 text-center text-gray-400">No line items added yet.</td></tr>`;
+            } else {
+                tbody.innerHTML = saleLineItems.map((item, idx) => `
+                    <tr>
+                        <td class="py-2.5 px-4 font-medium text-gray-900">
+                            ${escapeHtml(item.prodcode)}
+                            ${item.description ? `<span class="text-gray-400 font-normal"> - ${escapeHtml(item.description)}</span>` : ''}
+                        </td>
+                        <td class="py-2.5 px-4 text-right font-mono text-gray-700">${fromCents(item.unitPriceCents)}</td>
+                        <td class="py-2.5 px-4 text-center">
+                            <input type="number" min="1" value="${item.quantity}"
+                                onchange="updateLineItemQuantity(${idx}, this.value, true)"
+                                oninput="updateLineItemQuantity(${idx}, this.value, false)"
+                                onblur="updateLineItemQuantity(${idx}, this.value, true)"
+                                class="w-20 px-2 py-1 text-center font-mono border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        </td>
+                        <td class="py-2.5 px-4 text-right font-mono font-semibold text-gray-900">${fromCents(item.lineTotalCents)}</td>
+                        <td class="py-2.5 px-4 text-right">
+                            <button type="button" onclick="removeLineItem(${idx})" class="text-red-600 hover:text-red-800" title="Remove Item">
+                                <i class="fa-regular fa-trash-can"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `).join('');
+            }
+
+            const totalCents = saleLineItems.reduce((sum, item) => sum + item.lineTotalCents, 0);
+            const balanceCents = Math.max(0, totalCents - editingPaidAmountCents);
+
+            document.getElementById('modalHeaderTotal').innerText = fromCents(totalCents);
+            document.getElementById('modalPaidAmount').innerText = fromCents(editingPaidAmountCents);
+            document.getElementById('modalBalanceDue').innerText = fromCents(balanceCents);
         }
 
         function closeNewSaleModal() {
             document.getElementById('newSaleModal').classList.remove('flex');
             document.getElementById('newSaleModal').classList.add('hidden');
             document.getElementById('newSaleForm').reset();
+            saleLineItems = [];
+            editingTransNo = null;
+            editingPaidAmountCents = 0;
+            currentDraftUnitPriceCents = null;
         }
 
-        async function handleCreateSale(e) {
+        async function handleSaveSale(e) {
             e.preventDefault();
             if (!canAddSale) return;
 
             const modalError = document.getElementById('modalError');
             modalError.innerText = '';
 
-            const payload = {
-                custno: document.getElementById('custnoSelect').value,
-                empno: document.getElementById('empnoSelect').value,
-                items: [
-                    {
-                        prodcode: document.getElementById('prodcodeSelect').value.trim(),
-                        quantity: Number(document.getElementById('quantityInput').value) || 1
-                    }
-                ]
-            };
+            if (saleLineItems.length === 0) {
+                modalError.innerText = 'Please add at least one priced line item before saving.';
+                return;
+            }
+
+            const serializedItems = saleLineItems.map(item => ({
+                prodcode: item.prodcode,
+                quantity: item.quantity
+            }));
 
             try {
-                const res = await fetch('/api/admin/sales', {
-                    method: 'POST',
+                const url = editingTransNo
+                    ? `/api/admin/sales/${encodeURIComponent(editingTransNo)}/items`
+                    : '/api/admin/sales';
+                const method = editingTransNo ? 'PUT' : 'POST';
+
+                const bodyPayload = editingTransNo
+                    ? { items: serializedItems }
+                    : {
+                        custno: document.getElementById('custnoSelect').value,
+                        empno: document.getElementById('empnoSelect').value,
+                        salesdate: document.getElementById('salesDateInput').value,
+                        items: serializedItems
+                    };
+
+                const res = await fetch(url, {
+                    method,
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'include',
-                    body: JSON.stringify(payload)
+                    body: JSON.stringify(bodyPayload)
                 });
                 const data = await res.json();
-                if (!res.ok) throw new Error(data.error || 'Failed to create sale.');
+                if (!res.ok) throw new Error(data.error || 'Failed to save sale transaction.');
 
                 closeNewSaleModal();
                 await fetchSalesRecords();
@@ -558,16 +895,18 @@
                     method: 'DELETE',
                     credentials: 'include'
                 });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || 'Failed to delete transaction');
-                fetchSalesRecords();
+                const rawText = await res.text();
+                let data = {};
+                try {
+                    data = rawText ? JSON.parse(rawText) : {};
+                } catch (_) {
+                    throw new Error(`Server returned HTTP ${res.status}: ${rawText.slice(0, 120) || 'Invalid JSON response'}`);
+                }
+                if (!res.ok) throw new Error(data.error || `Failed to delete transaction (${res.status})`);
+                await fetchSalesRecords();
             } catch (err) {
                 await AppDialog.alert('Error: ' + err.message);
             }
-        }
-
-        async function openEditSale(transno) {
-            await AppDialog.alert(`Edit modal for transaction ${transno}`);
         }
 
         function escapeHtml(str) {
