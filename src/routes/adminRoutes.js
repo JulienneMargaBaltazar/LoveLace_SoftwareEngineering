@@ -3094,7 +3094,7 @@ router.get('/sales/:transno/details', requireAuth, async (req, res) => {
         const [saleRes, detailRes, paymentRes] = await Promise.all([
             supabase.from('sales').select('transno, salesdate, custno, empno, is_deleted').eq('transno', transno).maybeSingle(),
             supabase.from('salesdetail_active').select('*').eq('transno', transno),
-            supabase.from('payment').select('amount, is_deleted').eq('transno', transno)
+            supabase.from('payment').select('*').eq('transno', transno)
         ]);
 
         if (saleRes.error) throw saleRes.error;
@@ -3122,10 +3122,11 @@ router.get('/sales/:transno/details', requireAuth, async (req, res) => {
             });
         }
 
-        const paidAmount = (paymentRes.data || [])
-            .filter(p => p.is_deleted !== true)
-            .reduce((sum, p) => toExactMoney(sum + (Number(p.amount) || 0)), 0);
-
+        const activePayments = (paymentRes.data || []).filter(p => p.is_deleted !== true);
+        const paidAmount = activePayments.reduce(
+            (sum, p) => toExactMoney(sum + (Number(p.amount) || 0)),
+            0
+        );
         const balanceDue = toExactMoney(Math.max(0, totalAmount - paidAmount));
 
         return res.status(200).json({
@@ -3136,7 +3137,8 @@ router.get('/sales/:transno/details', requireAuth, async (req, res) => {
                 paidAmount,
                 balanceDue
             },
-            items
+            items,
+            payments: activePayments
         });
     } catch (err) {
         console.error('Error fetching sale details:', err.message);
@@ -3260,7 +3262,7 @@ router.put('/sales/:transno/items', requireAuth, requireModuleRight('sales', 'ad
 
         const { data: paymentRes } = await supabase
             .from('payment')
-            .select('amount, is_deleted')
+            .select('*')
             .eq('transno', transno);
 
         const paidAmount = (paymentRes || [])
@@ -3320,6 +3322,91 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'add-s
     } catch (err) {
         console.error('Error deleting sale:', err.message);
         return res.status(500).json({ error: 'Failed to delete sale transaction.' });
+    }
+});
+
+const ALLOWED_PAYMENT_METHODS = new Set([
+    'Cash',
+    'Bank Transfer',
+    'Credit Card',
+    'Debit Card',
+    'Check',
+    'E-Wallet'
+]);
+
+// S4-DEV-03: Record Payment Against a Transaction (atomic RPC with overpayment & status guards)
+router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
+    try {
+        const transno = typeof req.params.transno === 'string' ? req.params.transno.trim() : '';
+        const payment_date = typeof req.body.payment_date === 'string' ? req.body.payment_date.trim() : '';
+        const payment_method = typeof req.body.payment_method === 'string' ? req.body.payment_method.trim() : '';
+        const reference_note = typeof req.body.reference_note === 'string' ? req.body.reference_note.trim() : '';
+        const rawAmount = Number(req.body.amount);
+
+        if (!transno) {
+            return res.status(400).json({ error: 'Transaction number is required.' });
+        }
+        if (!payment_date || !/^\d{4}-\d{2}-\d{2}$/.test(payment_date)) {
+            return res.status(400).json({ error: 'A valid payment date (YYYY-MM-DD) is required.' });
+        }
+        if (!Number.isFinite(rawAmount) || toExactMoney(rawAmount) <= 0) {
+            return res.status(400).json({ error: 'Payment amount must be greater than 0.00.' });
+        }
+        if (!payment_method || !ALLOWED_PAYMENT_METHODS.has(payment_method)) {
+            return res.status(400).json({ error: 'Select a valid payment method.' });
+        }
+        if (reference_note.length > 255) {
+            return res.status(400).json({ error: 'Reference note must be 255 characters or fewer.' });
+        }
+
+        const actorUserId = req.session?.user?.id || req.user?.id || null;
+        const normalizedAmount = toExactMoney(rawAmount);
+
+        const { data, error } = await supabase.rpc('rpc_record_sale_payment', {
+            p_actor_user_id: actorUserId,
+            p_transno: transno,
+            p_payment_date: payment_date,
+            p_amount: normalizedAmount,
+            p_payment_method: payment_method,
+            p_reference_note: reference_note || null
+        });
+
+        if (error) {
+            const msg = String(error.message || '');
+            if (msg.includes('NOT_FOUND:') || error.code === 'P0002') {
+                return res.status(404).json({
+                    error: msg.replace(/^.*NOT_FOUND:\s*/, '') || 'Sale transaction not found.'
+                });
+            }
+            if (msg.includes('VALIDATION_ERROR:') || error.code === '22023') {
+                return res.status(400).json({
+                    error: msg.replace(/^.*VALIDATION_ERROR:\s*/, '') || 'Payment validation failed.'
+                });
+            }
+            throw error;
+        }
+
+        const updated = Array.isArray(data) ? data[0] : data;
+        const totalAmount = toExactMoney(updated?.total_amount ?? 0);
+        const paidAmount = toExactMoney(updated?.total_paid ?? 0);
+        const balanceDue = toExactMoney(updated?.balance_due ?? 0);
+        const status = updated?.payment_status || (
+            paidAmount <= 0 ? 'Unpaid' : (balanceDue <= 0 ? 'Paid' : 'Partially Paid')
+        );
+
+        return res.status(201).json({
+            success: true,
+            sale: {
+                transno,
+                totalAmount,
+                paidAmount,
+                balanceDue,
+                status
+            }
+        });
+    } catch (err) {
+        console.error('Error recording sale payment:', err.message);
+        return res.status(500).json({ error: 'Failed to record payment.' });
     }
 });
 
