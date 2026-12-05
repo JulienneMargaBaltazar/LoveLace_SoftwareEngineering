@@ -1,6 +1,6 @@
 # Sprint 3 Task Map
 
-## Sprint 3 Execution Order
+## Sprint 3 Execution Table
 
 | Order | Task ID | Title & GitHub Issue | Track | Depends On | Description | Core Deliverable |
 | :---: | :--- | :--- | :---: | :--- | :--- | :--- |
