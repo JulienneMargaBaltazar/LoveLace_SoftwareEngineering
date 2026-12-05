@@ -90,6 +90,26 @@
             border-radius: 4px;
             cursor: pointer;
         }
+        .view-mode-btn {
+            padding: 0.4rem 0.85rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            border-radius: 0.375rem;
+            transition: all 0.15s;
+            cursor: pointer;
+        }
+        .view-mode-btn.active {
+            background-color: #232752;
+            color: #ffffff;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+        }
+        .view-mode-btn:not(.active) {
+            color: #475569;
+        }
+        .view-mode-btn:not(.active):hover {
+            color: #0f172a;
+            background-color: #f1f5f9;
+        }
     </style>
 </head>
 <body class="admin-layout flex h-screen w-full overflow-hidden bg-[#F4F6F9]">
@@ -135,8 +155,8 @@
                 <p class="text-xs text-gray-500">Manage transactions, track revenue and monitor sales performance.</p>
             </div>
             <div class="flex items-center gap-6">
-                <!-- Status Filter Tabs -->
-                <div class="filter-tabs">
+                <!-- Status Filter Tabs (Sales Directory View) -->
+                <div id="salesStatusTabs" class="filter-tabs">
                     <button class="tab-btn active" onclick="switchTab('all', event)">All</button>
                     <button class="tab-btn" onclick="switchTab('paid', event)">Paid</button>
                     <button class="tab-btn" onclick="switchTab('partially paid', event)">Partially Paid</button>
@@ -149,65 +169,223 @@
 
         <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
 
-            <!-- Table Controls Toolbar -->
-            <div class="flex flex-wrap justify-between items-center gap-3">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="px-3 py-2 bg-white border border-gray-300 text-gray-700 font-semibold text-xs rounded-md shadow-sm flex items-center gap-2">
-                        <i class="fa-solid fa-calendar-days"></i> Date Range:
-                    </span>
-                    <input type="date" id="startDateInput" onchange="filterSales()" aria-label="Start Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <span class="text-xs text-gray-400">to</span>
-                    <input type="date" id="endDateInput" onchange="filterSales()" aria-label="End Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
-                    <button type="button" onclick="resetDateFilters()" class="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium text-xs rounded-md border border-gray-300 transition">Clear</button>
+            <!-- View Switcher Bar (Sales Directory / Transaction Balances / Customer Balances) -->
+            <div class="bg-white border border-gray-200 rounded-xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div class="inline-flex items-center gap-1 bg-gray-100 p-1 rounded-lg border border-gray-200">
+                    <button type="button" id="viewBtnSales" onclick="switchWorkspaceView('sales')" class="view-mode-btn active">
+                        <i class="fa-solid fa-receipt mr-1.5"></i>Sales Transactions
+                    </button>
+                    <button type="button" id="viewBtnTxBalances" onclick="switchWorkspaceView('tx-balances')" class="view-mode-btn">
+                        <i class="fa-solid fa-scale-balanced mr-1.5"></i>Transaction Balances
+                    </button>
+                    <button type="button" id="viewBtnCustBalances" onclick="switchWorkspaceView('cust-balances')" class="view-mode-btn">
+                        <i class="fa-solid fa-users-viewfinder mr-1.5"></i>Customer Balances
+                    </button>
                 </div>
-                
-                <div class="flex items-center gap-3">
-                    <div class="relative">
-                        <input type="text" id="searchInput" onkeyup="filterSales()" placeholder="Search trans #, customer, salesperson..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
-                    </div>
-                    <!-- Hidden by default; revealed only if user has sales:add-sale -->
-                    <button id="addSaleBtn" onclick="openNewSaleModal()" class="hidden px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition items-center gap-2">
-                        <i class="fa-solid fa-plus"></i> Add Sale
-                    </button>
-                    <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
-                        <i id="refreshIcon" class="fa-solid fa-rotate"></i>
-                    </button>
+                <div id="viewContextHint" class="text-xs text-gray-500">
+                    All sales records including voided/deleted transactions.
                 </div>
             </div>
 
-            <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
-
-            <!-- MAIN SALES TABLE SECTION -->
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse figma-table">
-                        <thead>
-                            <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
-                                <th class="py-3.5 px-6">Trans No</th>
-                                <th class="py-3.5 px-6">Sales Date</th>
-                                <th class="py-3.5 px-6">Customer</th>
-                                <th class="py-3.5 px-6">Salesperson</th>
-                                <th class="py-3.5 px-6">Total Amount</th>
-                                <th class="py-3.5 px-6">Balance Due</th>
-                                <th class="py-3.5 px-6">Status</th>
-                                <th class="py-3.5 px-6 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="salesTableBody" class="divide-y divide-gray-100 text-sm">
-                            <tr>
-                                <td colspan="8" class="py-6 text-center text-gray-400">Loading sales records...</td>
-                            </tr>
-                        </tbody>
-                    </table>
+            <!-- ============================================================ -->
+            <!-- VIEW 1: EXISTING SALES TRANSACTIONS DIRECTORY                -->
+            <!-- ============================================================ -->
+            <div id="salesDirectorySection" class="space-y-6">
+                <!-- Table Controls Toolbar -->
+                <div class="flex flex-wrap justify-between items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-3 py-2 bg-white border border-gray-300 text-gray-700 font-semibold text-xs rounded-md shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-days"></i> Date Range:
+                        </span>
+                        <input type="date" id="startDateInput" onchange="filterSales()" aria-label="Start Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <span class="text-xs text-gray-400">to</span>
+                        <input type="date" id="endDateInput" onchange="filterSales()" aria-label="End Date" class="px-2.5 py-1.5 bg-white border border-gray-300 rounded-md text-xs text-gray-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                        <button type="button" onclick="resetDateFilters()" class="px-2.5 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-600 font-medium text-xs rounded-md border border-gray-300 transition">Clear</button>
+                    </div>
+                    
+                    <div class="flex items-center gap-3">
+                        <div class="relative">
+                            <input type="text" id="searchInput" onkeyup="filterSales()" placeholder="Search trans #, customer, salesperson..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                        </div>
+                        <!-- Hidden by default; revealed only if user has sales:add-sale -->
+                        <button id="addSaleBtn" onclick="openNewSaleModal()" class="hidden px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition items-center gap-2">
+                            <i class="fa-solid fa-plus"></i> Add Sale
+                        </button>
+                        <button id="refreshBtn" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
+                            <i id="refreshIcon" class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
                 </div>
 
-                <!-- Table Footer Pagination Bar -->
-                <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="paginationInfo">Showing 0 of 0</span>
-                    <div class="pagination-controls flex items-center gap-2">
-                        <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
-                        <span class="font-medium text-gray-700">Page 1 of 1</span>
-                        <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
+                <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
+
+                <!-- MAIN SALES TABLE SECTION -->
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse figma-table">
+                            <thead>
+                                <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                    <th class="py-3.5 px-6">Trans No</th>
+                                    <th class="py-3.5 px-6">Sales Date</th>
+                                    <th class="py-3.5 px-6">Customer</th>
+                                    <th class="py-3.5 px-6">Salesperson</th>
+                                    <th class="py-3.5 px-6">Total Amount</th>
+                                    <th class="py-3.5 px-6">Balance Due</th>
+                                    <th class="py-3.5 px-6">Status</th>
+                                    <th class="py-3.5 px-6 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="salesTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="8" class="py-6 text-center text-gray-400">Loading sales records...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Table Footer Pagination Bar -->
+                    <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                        <span id="paginationInfo">Showing 0 of 0</span>
+                        <div class="pagination-controls flex items-center gap-2">
+                            <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-left"></i></button>
+                            <span class="font-medium text-gray-700">Page 1 of 1</span>
+                            <button class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100"><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 2: TRANSACTION BALANCE VIEW (REQUIREMENT 1)             -->
+            <!-- ============================================================ -->
+            <div id="txBalanceSection" class="hidden space-y-6">
+                <div class="flex flex-wrap justify-between items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <label class="inline-flex items-center gap-2 px-3 py-2 bg-white border border-gray-300 rounded-md text-xs font-semibold text-gray-700 cursor-pointer shadow-sm">
+                            <input type="checkbox" id="txOnlyOpenCheckbox" onchange="renderTransactionBalanceTable()" class="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
+                            <span>Open / Unpaid Transactions Only</span>
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <input type="text" id="txBalanceSearchInput" onkeyup="renderTransactionBalanceTable()" placeholder="Search trans #, customer..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-56 sm:w-64">
+                        <button type="button" onclick="fetchTransactionBalances()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5">
+                            <i id="txBalanceRefreshIcon" class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary KPI Strip -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Active Billed Total</span>
+                        <span id="txKpiTotalBilled" class="font-mono font-bold text-lg text-gray-900 mt-1 block">0.00</span>
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Active Paid Total</span>
+                        <span id="txKpiTotalPaid" class="font-mono font-bold text-lg text-emerald-700 mt-1 block">0.00</span>
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Total Remaining Balance</span>
+                        <span id="txKpiRemaining" class="font-mono font-bold text-lg text-amber-700 mt-1 block">0.00</span>
+                    </div>
+                </div>
+
+                <div id="txBalanceError" class="text-xs font-medium text-red-600"></div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse figma-table">
+                            <thead>
+                                <tr class="border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                    <th class="py-3.5 px-6">Trans No</th>
+                                    <th class="py-3.5 px-6">Sales Date</th>
+                                    <th class="py-3.5 px-6">Customer</th>
+                                    <th class="py-3.5 px-6 text-right">Total Amount</th>
+                                    <th class="py-3.5 px-6 text-right">Total Paid</th>
+                                    <th class="py-3.5 px-6 text-right">Remaining Balance</th>
+                                    <th class="py-3.5 px-6">Status</th>
+                                    <th class="py-3.5 px-6 text-right">Payment History</th>
+                                </tr>
+                            </thead>
+                            <tbody id="txBalanceTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="8" class="py-6 text-center text-gray-400">Select Transaction Balances to load active ledger...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                        <span id="txBalanceCountInfo">Showing 0 active transactions</span>
+                        <span class="text-[11px] text-gray-400">Soft-deleted sales excluded</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- VIEW 3: CUSTOMER BALANCE VIEW (REQUIREMENTS 2 & 3)           -->
+            <!-- ============================================================ -->
+            <div id="custBalanceSection" class="hidden space-y-6">
+                <div class="flex flex-wrap justify-between items-center gap-3">
+                    <!-- Requirement 3: Toggle unpaid balances > 0 vs. all customers -->
+                    <div class="inline-flex items-center bg-white border border-gray-300 rounded-lg p-1 shadow-sm">
+                        <button type="button" id="custFilterUnpaidBtn" onclick="setCustomerUnpaidFilter(true)" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-600 text-white transition">
+                            Unpaid Balances &gt; 0
+                        </button>
+                        <button type="button" id="custFilterAllBtn" onclick="setCustomerUnpaidFilter(false)" class="px-3 py-1.5 text-xs font-semibold rounded-md text-gray-600 hover:bg-gray-100 transition">
+                            All Customers
+                        </button>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <input type="text" id="custBalanceSearchInput" onkeyup="renderCustomerBalanceTable()" placeholder="Search customer name or code..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-56 sm:w-64">
+                        <button type="button" onclick="fetchCustomerBalances()" class="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5">
+                            <i id="custBalanceRefreshIcon" class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Customer Receivables Summary Strip -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Total Billed (Active Sales)</span>
+                        <span id="custKpiTotalBilled" class="font-mono font-bold text-lg text-gray-900 mt-1 block">0.00</span>
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Total Collected</span>
+                        <span id="custKpiTotalPaid" class="font-mono font-bold text-lg text-emerald-700 mt-1 block">0.00</span>
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+                        <span class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Net Outstanding Receivables</span>
+                        <span id="custKpiOutstanding" class="font-mono font-bold text-lg text-amber-700 mt-1 block">0.00</span>
+                    </div>
+                </div>
+
+                <div id="custBalanceError" class="text-xs font-medium text-red-600"></div>
+
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse figma-table">
+                            <thead>
+                                <tr class="border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                    <th class="py-3.5 px-6">Customer</th>
+                                    <th class="py-3.5 px-6">Pay Term</th>
+                                    <th class="py-3.5 px-6 text-center">Active Tx</th>
+                                    <th class="py-3.5 px-6 text-right">Total Billed</th>
+                                    <th class="py-3.5 px-6 text-right">Total Paid</th>
+                                    <th class="py-3.5 px-6 text-right">Net Outstanding Balance</th>
+                                    <th class="py-3.5 px-6 text-right">Open Invoices</th>
+                                </tr>
+                            </thead>
+                            <tbody id="custBalanceTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="7" class="py-6 text-center text-gray-400">Select Customer Balances to load receivables...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                        <span id="custBalanceCountInfo">Showing 0 customers</span>
+                        <span class="text-[11px] text-gray-400">Excludes soft-deleted sales</span>
                     </div>
                 </div>
             </div>
@@ -433,6 +611,15 @@
         let currentFilterTab = 'all';
         let canAddSale = false;
 
+        // Balance Views State (Requirements 1, 2, 3)
+        let currentWorkspaceView = 'sales';
+        let txBalanceData = [];
+        let expandedTxRows = new Set();
+        let custBalanceData = [];
+        let custOnlyUnpaidFilter = true;
+        let expandedCustomerRows = new Set();
+        let customerOpenInvoicesCache = new Map();
+
         document.addEventListener('DOMContentLoaded', async () => {
             await checkSession();
             await checkSalesAddPermission();
@@ -517,6 +704,399 @@
             } catch (err) {
                 console.error('Error checking sales add permission:', err);
             }
+        }
+
+        // ============================================================
+        // WORKSPACE VIEW SWITCHING (SALES / TX BALANCES / CUST BALANCES)
+        // ============================================================
+        async function switchWorkspaceView(view) {
+            currentWorkspaceView = view;
+
+            const salesSec = document.getElementById('salesDirectorySection');
+            const txSec = document.getElementById('txBalanceSection');
+            const custSec = document.getElementById('custBalanceSection');
+            const statusTabs = document.getElementById('salesStatusTabs');
+            const hint = document.getElementById('viewContextHint');
+
+            const btnSales = document.getElementById('viewBtnSales');
+            const btnTx = document.getElementById('viewBtnTxBalances');
+            const btnCust = document.getElementById('viewBtnCustBalances');
+
+            [btnSales, btnTx, btnCust].forEach(b => b.classList.remove('active'));
+            salesSec.classList.add('hidden');
+            txSec.classList.add('hidden');
+            custSec.classList.add('hidden');
+
+            if (view === 'tx-balances') {
+                btnTx.classList.add('active');
+                txSec.classList.remove('hidden');
+                statusTabs.classList.add('hidden');
+                hint.innerText = 'Active sales only with Total Amount, Total Paid, Remaining Balance & payment history.';
+                await fetchTransactionBalances();
+            } else if (view === 'cust-balances') {
+                btnCust.classList.add('active');
+                custSec.classList.remove('hidden');
+                statusTabs.classList.add('hidden');
+                hint.innerText = 'Aggregated customer balances across active sales (soft-deleted sales excluded).';
+                await fetchCustomerBalances();
+            } else {
+                btnSales.classList.add('active');
+                salesSec.classList.remove('hidden');
+                statusTabs.classList.remove('hidden');
+                hint.innerText = 'All sales records including voided/deleted transactions.';
+            }
+        }
+
+        // ============================================================
+        // REQUIREMENT 1: TRANSACTION BALANCE VIEW & PAYMENT BREAKDOWN
+        // ============================================================
+        async function fetchTransactionBalances() {
+            const errorEl = document.getElementById('txBalanceError');
+            const icon = document.getElementById('txBalanceRefreshIcon');
+            errorEl.innerText = '';
+            if (icon) icon.classList.add('fa-spin');
+
+            try {
+                const res = await fetch('/api/admin/balances/transactions', { credentials: 'include' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load transaction balance view.');
+
+                txBalanceData = Array.isArray(data.transactions) ? data.transactions : [];
+                renderTransactionBalanceTable();
+            } catch (err) {
+                console.error('Error loading transaction balances:', err);
+                errorEl.innerText = err.message;
+            } finally {
+                if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 300);
+            }
+        }
+
+        function toggleTxPaymentHistory(transno) {
+            if (expandedTxRows.has(transno)) {
+                expandedTxRows.delete(transno);
+            } else {
+                expandedTxRows.add(transno);
+            }
+            renderTransactionBalanceTable();
+        }
+
+        function renderTransactionBalanceTable() {
+            const tbody = document.getElementById('txBalanceTableBody');
+            const countInfo = document.getElementById('txBalanceCountInfo');
+            const onlyOpen = Boolean(document.getElementById('txOnlyOpenCheckbox')?.checked);
+            const query = String(document.getElementById('txBalanceSearchInput')?.value || '').trim().toLowerCase();
+
+            let rows = txBalanceData.filter(tx => {
+                if (onlyOpen && Number(tx.remainingBalance || 0) <= 0) return false;
+                if (query) {
+                    const haystack = `${tx.transno} ${tx.custno} ${tx.customerName} ${tx.employeeName}`.toLowerCase();
+                    if (!haystack.includes(query)) return false;
+                }
+                return true;
+            });
+
+            // Update KPI totals
+            let sumBilledCents = 0;
+            let sumPaidCents = 0;
+            let sumRemainingCents = 0;
+            rows.forEach(tx => {
+                sumBilledCents += toCents(tx.totalAmount || 0);
+                sumPaidCents += toCents(tx.totalPaid || 0);
+                sumRemainingCents += toCents(tx.remainingBalance || 0);
+            });
+
+            document.getElementById('txKpiTotalBilled').innerText = formatMoney(sumBilledCents / 100);
+            document.getElementById('txKpiTotalPaid').innerText = formatMoney(sumPaidCents / 100);
+            document.getElementById('txKpiRemaining').innerText = formatMoney(sumRemainingCents / 100);
+
+            if (countInfo) {
+                countInfo.innerText = `Showing ${rows.length} active transaction${rows.length === 1 ? '' : 's'}`;
+            }
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-gray-400">No active transactions match the current filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(tx => {
+                const totalAmount = Number(tx.totalAmount || 0);
+                const totalPaid = Number(tx.totalPaid || 0);
+                const remainingBalance = Number(tx.remainingBalance || 0);
+                const isExpanded = expandedTxRows.has(tx.transno);
+                const history = Array.isArray(tx.paymentHistory) ? tx.paymentHistory : [];
+
+                let statusBadge = 'bg-green-100 text-green-700';
+                if (tx.status === 'Partially Paid') {
+                    statusBadge = 'bg-amber-100 text-amber-800';
+                } else if (tx.status === 'Unpaid') {
+                    statusBadge = 'bg-orange-100 text-orange-700';
+                }
+
+                const showPayBtn = canAddSale && totalAmount > 0 && remainingBalance > 0;
+
+                const mainRow = `
+                    <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
+                        <td class="py-3.5 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${escapeHtml(tx.transno)}</td>
+                        <td class="py-3.5 px-6 text-gray-600 font-mono text-xs align-middle">${escapeHtml(String(tx.salesdate || '').slice(0, 10))}</td>
+                        <td class="py-3.5 px-6 text-gray-900 font-medium align-middle">${escapeHtml(tx.customerName || '')} <span class="text-xs text-gray-400">(${escapeHtml(tx.custno)})</span></td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-semibold text-gray-900 align-middle">${totalAmount.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-semibold text-emerald-700 align-middle">${totalPaid.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-bold ${remainingBalance > 0 ? 'text-amber-700' : 'text-gray-600'} align-middle">${remainingBalance.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 align-middle">
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full ${statusBadge}">
+                                <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(tx.status)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-6 text-right align-middle">
+                            <div class="inline-flex items-center gap-2 justify-end">
+                                ${showPayBtn ? `
+                                    <button type="button" onclick="openRecordPaymentModal('${escapeHtml(tx.transno)}')"
+                                        class="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition">
+                                        Pay
+                                    </button>
+                                ` : ''}
+                                <button type="button" onclick="toggleTxPaymentHistory('${escapeHtml(tx.transno)}')"
+                                    class="details-btn-pill inline-flex items-center gap-1.5">
+                                    <span>${history.length} Payment${history.length === 1 ? '' : 's'}</span>
+                                    <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                if (!isExpanded) return mainRow;
+
+                const breakdownRows = history.length === 0
+                    ? `<tr><td colspan="4" class="py-3 px-4 text-center text-gray-400">No payments recorded against ${escapeHtml(tx.transno)} yet.</td></tr>`
+                    : history.map(p => `
+                        <tr class="border-b border-slate-100 last:border-b-0">
+                            <td class="py-2 px-4 font-mono text-gray-700">${escapeHtml(String(p.payment_date || '').slice(0, 10))}</td>
+                            <td class="py-2 px-4 text-gray-700">${escapeHtml(p.payment_method || '—')}</td>
+                            <td class="py-2 px-4 text-gray-500">${escapeHtml(p.reference_note || '—')}</td>
+                            <td class="py-2 px-4 text-right font-mono font-semibold text-emerald-700">${Number(p.amount || 0).toFixed(2)}</td>
+                        </tr>
+                    `).join('');
+
+                const detailRow = `
+                    <tr class="bg-slate-50/90 border-b border-gray-200">
+                        <td colspan="8" class="px-8 py-4">
+                            <div class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+                                <div class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                    <span>Payment History Breakdown — ${escapeHtml(tx.transno)}</span>
+                                    <span class="font-mono">Billed: ${totalAmount.toFixed(2)} | Paid: ${totalPaid.toFixed(2)} | Remaining: ${remainingBalance.toFixed(2)}</span>
+                                </div>
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 font-semibold border-b border-gray-200">
+                                        <tr>
+                                            <th class="py-2 px-4">Payment Date</th>
+                                            <th class="py-2 px-4">Method</th>
+                                            <th class="py-2 px-4">Reference / Note</th>
+                                            <th class="py-2 px-4 text-right">Amount Paid</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${breakdownRows}</tbody>
+                                </table>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                return mainRow + detailRow;
+            }).join('');
+        }
+
+        // ============================================================
+        // REQUIREMENTS 2 & 3: CUSTOMER BALANCE VIEW & OPEN INVOICE DRILL-DOWN
+        // ============================================================
+        async function setCustomerUnpaidFilter(onlyUnpaid) {
+            custOnlyUnpaidFilter = Boolean(onlyUnpaid);
+
+            const unpaidBtn = document.getElementById('custFilterUnpaidBtn');
+            const allBtn = document.getElementById('custFilterAllBtn');
+
+            if (custOnlyUnpaidFilter) {
+                unpaidBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-amber-600 text-white transition';
+                allBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-gray-600 hover:bg-gray-100 transition';
+            } else {
+                unpaidBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-md text-gray-600 hover:bg-gray-100 transition';
+                allBtn.className = 'px-3 py-1.5 text-xs font-semibold rounded-md bg-indigo-600 text-white transition';
+            }
+
+            await fetchCustomerBalances();
+        }
+
+        async function fetchCustomerBalances() {
+            const errorEl = document.getElementById('custBalanceError');
+            const icon = document.getElementById('custBalanceRefreshIcon');
+            errorEl.innerText = '';
+            if (icon) icon.classList.add('fa-spin');
+
+            try {
+                const params = new URLSearchParams({ onlyUnpaid: String(custOnlyUnpaidFilter) });
+                const res = await fetch(`/api/admin/balances/customers?${params.toString()}`, { credentials: 'include' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to load customer balances.');
+
+                custBalanceData = Array.isArray(data.customers) ? data.customers : [];
+                customerOpenInvoicesCache.clear();
+                renderCustomerBalanceTable();
+            } catch (err) {
+                console.error('Error loading customer balances:', err);
+                errorEl.innerText = err.message;
+            } finally {
+                if (icon) setTimeout(() => icon.classList.remove('fa-spin'), 300);
+            }
+        }
+
+        async function toggleCustomerOpenInvoices(custno) {
+            if (expandedCustomerRows.has(custno)) {
+                expandedCustomerRows.delete(custno);
+                renderCustomerBalanceTable();
+                return;
+            }
+
+            expandedCustomerRows.add(custno);
+            renderCustomerBalanceTable();
+
+            if (!customerOpenInvoicesCache.has(custno)) {
+                try {
+                    const res = await fetch(`/api/admin/balances/customers/${encodeURIComponent(custno)}/open-invoices`, {
+                        credentials: 'include'
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || 'Failed to load open invoices.');
+                    customerOpenInvoicesCache.set(custno, data.invoices || []);
+                } catch (err) {
+                    customerOpenInvoicesCache.set(custno, { error: err.message });
+                }
+                renderCustomerBalanceTable();
+            }
+        }
+
+        function renderCustomerBalanceTable() {
+            const tbody = document.getElementById('custBalanceTableBody');
+            const countInfo = document.getElementById('custBalanceCountInfo');
+            const query = String(document.getElementById('custBalanceSearchInput')?.value || '').trim().toLowerCase();
+
+            const rows = custBalanceData.filter(c => {
+                if (!query) return true;
+                return `${c.custno} ${c.custname}`.toLowerCase().includes(query);
+            });
+
+            let sumBilledCents = 0;
+            let sumPaidCents = 0;
+            let sumOutstandingCents = 0;
+            rows.forEach(c => {
+                sumBilledCents += toCents(c.totalBilled || 0);
+                sumPaidCents += toCents(c.totalPaid || 0);
+                sumOutstandingCents += toCents(c.netOutstandingBalance || 0);
+            });
+
+            document.getElementById('custKpiTotalBilled').innerText = formatMoney(sumBilledCents / 100);
+            document.getElementById('custKpiTotalPaid').innerText = formatMoney(sumPaidCents / 100);
+            document.getElementById('custKpiOutstanding').innerText = formatMoney(sumOutstandingCents / 100);
+            if (countInfo) {
+                countInfo.innerText = `Showing ${rows.length} customer${rows.length === 1 ? '' : 's'}${custOnlyUnpaidFilter ? ' with unpaid balances > 0' : ''}`;
+            }
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No customers match the selected balance filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(c => {
+                const billed = Number(c.totalBilled || 0);
+                const paid = Number(c.totalPaid || 0);
+                const outstanding = Number(c.netOutstandingBalance || 0);
+                const openCount = Number(c.openInvoiceCount || 0);
+                const isExpanded = expandedCustomerRows.has(c.custno);
+
+                const mainRow = `
+                    <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
+                        <td class="py-3.5 px-6 text-gray-900 font-medium align-middle">
+                            ${escapeHtml(c.custname)} <span class="font-mono text-xs text-gray-400">(${escapeHtml(c.custno)})</span>
+                        </td>
+                        <td class="py-3.5 px-6 font-mono text-xs text-gray-600 align-middle">${escapeHtml(c.payterm || '—')}</td>
+                        <td class="py-3.5 px-6 text-center font-mono text-xs text-gray-700 align-middle">${Number(c.activeTransactionCount || 0)}</td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-semibold text-gray-900 align-middle">${billed.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-semibold text-emerald-700 align-middle">${paid.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 text-right font-mono text-xs font-bold ${outstanding > 0 ? 'text-amber-700' : 'text-gray-500'} align-middle">${outstanding.toFixed(2)}</td>
+                        <td class="py-3.5 px-6 text-right align-middle">
+                            <button type="button" onclick="toggleCustomerOpenInvoices('${escapeHtml(c.custno)}')"
+                                class="details-btn-pill inline-flex items-center gap-1.5 ${openCount > 0 ? 'border-amber-300 bg-amber-50 text-amber-800' : ''}">
+                                <span>${openCount} Open Invoice${openCount === 1 ? '' : 's'}</span>
+                                <i class="fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+
+                if (!isExpanded) return mainRow;
+
+                const cached = customerOpenInvoicesCache.get(c.custno);
+                let drilldownBody = `<tr><td colspan="6" class="py-3 px-4 text-center text-gray-400">Loading open invoices...</td></tr>`;
+
+                if (cached && cached.error) {
+                    drilldownBody = `<tr><td colspan="6" class="py-3 px-4 text-center text-red-600">${escapeHtml(cached.error)}</td></tr>`;
+                } else if (Array.isArray(cached)) {
+                    if (cached.length === 0) {
+                        drilldownBody = `<tr><td colspan="6" class="py-3 px-4 text-center text-gray-400">No open invoices for ${escapeHtml(c.custname)}.</td></tr>`;
+                    } else {
+                        drilldownBody = cached.map(inv => {
+                            const invTotal = Number(inv.totalAmount || 0);
+                            const invPaid = Number(inv.totalPaid || 0);
+                            const invRem = Number(inv.remainingBalance || 0);
+                            const showPay = canAddSale && invRem > 0;
+                            return `
+                                <tr class="border-b border-slate-100 last:border-b-0">
+                                    <td class="py-2.5 px-4 font-mono font-semibold text-blue-600">${escapeHtml(inv.transno)}</td>
+                                    <td class="py-2.5 px-4 font-mono text-gray-600">${escapeHtml(String(inv.salesdate || '').slice(0, 10))}</td>
+                                    <td class="py-2.5 px-4 text-right font-mono text-gray-900">${invTotal.toFixed(2)}</td>
+                                    <td class="py-2.5 px-4 text-right font-mono text-emerald-700">${invPaid.toFixed(2)}</td>
+                                    <td class="py-2.5 px-4 text-right font-mono font-bold text-amber-700">${invRem.toFixed(2)}</td>
+                                    <td class="py-2.5 px-4 text-right">
+                                        ${showPay ? `
+                                            <button type="button" onclick="openRecordPaymentModal('${escapeHtml(inv.transno)}')"
+                                                class="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded transition">
+                                                Record Payment
+                                            </button>
+                                        ` : '—'}
+                                    </td>
+                                </tr>
+                            `;
+                        }).join('');
+                    }
+                }
+
+                const drilldownRow = `
+                    <tr class="bg-slate-50/90 border-b border-gray-200">
+                        <td colspan="7" class="px-8 py-4">
+                            <div class="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
+                                <div class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                    <span>Open Invoices Drill-Down — ${escapeHtml(c.custname)} (${escapeHtml(c.custno)})</span>
+                                    <span class="font-mono text-amber-800">Net Outstanding: ${outstanding.toFixed(2)}</span>
+                                </div>
+                                <table class="w-full text-left border-collapse text-xs">
+                                    <thead class="bg-gray-50 text-gray-500 font-semibold border-b border-gray-200">
+                                        <tr>
+                                            <th class="py-2 px-4">Invoice / Trans No</th>
+                                            <th class="py-2 px-4">Sales Date</th>
+                                            <th class="py-2 px-4 text-right">Total Amount</th>
+                                            <th class="py-2 px-4 text-right">Total Paid</th>
+                                            <th class="py-2 px-4 text-right">Remaining Balance</th>
+                                            <th class="py-2 px-4 text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${drilldownBody}</tbody>
+                                </table>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                return mainRow + drilldownRow;
+            }).join('');
         }
 
         function computeNextTransNoPreview() {
@@ -670,6 +1250,14 @@
         let editingPaidAmountCents = 0;
         let currentDraftUnitPriceCents = null;
         let activeProductsMap = new Map();
+        
+        function formatMoney(val) {
+        const num = Number(val) || 0;
+        return num.toLocaleString('en-US', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+}
 
         function toCents(amount) {
             return Math.round((Number(amount) + Number.EPSILON) * 100);
@@ -1000,6 +1588,8 @@
 
                 closeNewSaleModal();
                 await fetchSalesRecords();
+                if (currentWorkspaceView === 'tx-balances') await fetchTransactionBalances();
+                if (currentWorkspaceView === 'cust-balances') await fetchCustomerBalances();
             } catch (err) {
                 modalError.innerText = err.message;
             }
@@ -1021,6 +1611,8 @@
                 }
                 if (!res.ok) throw new Error(data.error || `Failed to delete transaction (${res.status})`);
                 await fetchSalesRecords();
+                if (currentWorkspaceView === 'tx-balances') await fetchTransactionBalances();
+                if (currentWorkspaceView === 'cust-balances') await fetchCustomerBalances();
             } catch (err) {
                 await AppDialog.alert('Error: ' + err.message);
             }
@@ -1212,6 +1804,8 @@
 
                 closeRecordPaymentModal();
                 filterSales();
+                if (currentWorkspaceView === 'tx-balances') await fetchTransactionBalances();
+                if (currentWorkspaceView === 'cust-balances') await fetchCustomerBalances();
             } catch (err) {
                 errorEl.innerText = err.message;
                 submitBtn.disabled = false;

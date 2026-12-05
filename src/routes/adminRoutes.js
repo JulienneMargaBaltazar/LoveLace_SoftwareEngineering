@@ -3048,7 +3048,7 @@ router.post('/sales', requireAuth, requireModuleRight('sales', 'add-sale'), asyn
             });
         }
 
-const transno = await generateNextTransNo(supabase);
+        const transno = await generateNextTransNo(supabase);
 
         const { data: sale, error: saleError } = await supabase
             .from('sales')
@@ -3407,6 +3407,255 @@ router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales',
     } catch (err) {
         console.error('Error recording sale payment:', err.message);
         return res.status(500).json({ error: 'Failed to record payment.' });
+    }
+});
+
+// Helper: Compute active transaction balances & payment history (excludes soft-deleted sales)
+// Helper: Compute active transaction balances & payment history (excludes soft-deleted sales)
+async function buildActiveTransactionBalances({ custno = null } = {}) {
+    let salesQuery = supabase
+        .from('sales')
+        .select('transno, salesdate, custno, empno, stamp, is_deleted')
+        .or('is_deleted.eq.false,is_deleted.is.null')
+        .order('salesdate', { ascending: false })
+        .order('transno', { ascending: false });
+
+    if (custno) {
+        salesQuery = salesQuery.eq('custno', custno);
+    }
+
+    const [salesRes, customerRes, employeeRes, lineRes, priceRes, paymentRes] = await Promise.all([
+        salesQuery,
+        supabase.from('customer').select('custno, custname, payterm, is_deleted'),
+        supabase.from('employee').select('empno, firstname, lastname'),
+        supabase.from('salesdetail_active').select('transno, prodcode, quantity'),
+        supabase
+            .from('pricehist')
+            .select('prodcode, unitprice, effdate, is_deleted')
+            .eq('is_deleted', false)
+            .order('effdate', { ascending: false }),
+        supabase
+            .from('payment')
+            .select('*')
+            .order('payment_date', { ascending: true })
+    ]);
+
+    if (salesRes.error) throw salesRes.error;
+    if (customerRes.error) throw customerRes.error;
+    if (employeeRes.error) throw employeeRes.error;
+    if (lineRes.error) throw lineRes.error;
+    if (priceRes.error) throw priceRes.error;
+    if (paymentRes.error && paymentRes.error.code !== '42P01') throw paymentRes.error;
+
+    const activeSales = (salesRes.data || []).filter(s => s.is_deleted !== true);
+    const activeSaleMap = new Map(activeSales.map(s => [s.transno, s]));
+
+    const customerMap = new Map(
+        (customerRes.data || []).map(c => [c.custno, c])
+    );
+
+    const employeeMap = new Map(
+        (employeeRes.data || []).map(e => [
+            e.empno,
+            `${e.firstname || ''} ${e.lastname || ''}`.trim()
+        ])
+    );
+
+    const pricesByProd = {};
+    for (const p of priceRes.data || []) {
+        pricesByProd[p.prodcode] ||= [];
+        pricesByProd[p.prodcode].push(p);
+    }
+
+    const totalsMap = {};
+    for (const item of lineRes.data || []) {
+        const sale = activeSaleMap.get(item.transno);
+        if (!sale) continue;
+
+        const sDate = String(sale.salesdate || '').slice(0, 10);
+        const matched = (pricesByProd[item.prodcode] || []).find(p => p.effdate <= sDate);
+        const unitPrice = matched ? toExactMoney(matched.unitprice) : 0;
+
+        const lineTotal = toExactMoney((Number(item.quantity) || 0) * unitPrice);
+        totalsMap[item.transno] = toExactMoney((totalsMap[item.transno] || 0) + lineTotal);
+    }
+
+    const paidMap = {};
+    const historyMap = {};
+    for (const pay of paymentRes.data || []) {
+        if (pay.is_deleted === true) continue;
+        if (!activeSaleMap.has(pay.transno)) continue;
+
+        const amount = toExactMoney(Number(pay.amount) || 0);
+        paidMap[pay.transno] = toExactMoney((paidMap[pay.transno] || 0) + amount);
+
+        historyMap[pay.transno] ||= [];
+        historyMap[pay.transno].push({
+            payment_id: pay.payment_id ?? pay.id ?? null,
+            payment_date: pay.payment_date ?? pay.paid_at ?? null,
+            amount,
+            payment_method: pay.payment_method ?? null,
+            reference_note: pay.reference_note ?? null
+        });
+    }
+
+    const transactions = activeSales.map(sale => {
+        const totalAmount = toExactMoney(totalsMap[sale.transno] || 0);
+        const totalPaid = toExactMoney(paidMap[sale.transno] || 0);
+        const remainingBalance = toExactMoney(Math.max(0, totalAmount - totalPaid));
+        const paymentHistory = historyMap[sale.transno] || [];
+        const cust = customerMap.get(sale.custno);
+
+        let status = 'Paid';
+        if (remainingBalance > 0 && totalPaid > 0) {
+            status = 'Partially Paid';
+        } else if (remainingBalance > 0) {
+            status = 'Unpaid';
+        }
+
+        return {
+            transno: sale.transno,
+            salesdate: sale.salesdate,
+            custno: sale.custno,
+            customerName: cust?.custname || sale.custno,
+            empno: sale.empno,
+            employeeName: employeeMap.get(sale.empno) || sale.empno,
+            totalAmount,
+            totalPaid,
+            remainingBalance,
+            status,
+            paymentCount: paymentHistory.length,
+            paymentHistory
+        };
+    });
+
+    return { transactions, customers: customerRes.data || [] };
+}
+
+// Requirement 1: Transaction Balance View (every active sale + Total Amount, Total Paid, Remaining Balance, payment history)
+router.get('/balances/transactions', requireAuth, async (req, res) => {
+    try {
+        const custno = typeof req.query.custno === 'string' && req.query.custno.trim()
+            ? req.query.custno.trim()
+            : null;
+        const onlyOpen = String(req.query.onlyOpen || '').toLowerCase() === 'true';
+
+        const { transactions } = await buildActiveTransactionBalances({ custno });
+
+        const filtered = onlyOpen
+            ? transactions.filter(t => t.remainingBalance > 0)
+            : transactions;
+
+        return res.status(200).json({
+            success: true,
+            transactions: filtered
+        });
+    } catch (err) {
+        console.error('Error loading transaction balances:', err.message);
+        return res.status(500).json({ error: 'Failed to load transaction balance view.' });
+    }
+});
+
+// Requirement 2 & 3: Customer Balance View (aggregated totals across active transactions + ?onlyUnpaid=true|false filter)
+router.get('/balances/customers', requireAuth, async (req, res) => {
+    try {
+        const onlyUnpaid = String(req.query.onlyUnpaid || '').toLowerCase() === 'true';
+        const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+        const { transactions, customers } = await buildActiveTransactionBalances();
+
+        const customerBalances = new Map();
+        for (const c of customers) {
+            if (c.is_deleted === true) continue;
+            customerBalances.set(c.custno, {
+                custno: c.custno,
+                custname: c.custname || c.custno,
+                payterm: c.payterm || null,
+                totalBilled: 0,
+                totalPaid: 0,
+                netOutstandingBalance: 0,
+                activeTransactionCount: 0,
+                openInvoiceCount: 0
+            });
+        }
+
+        for (const tx of transactions) {
+            if (!customerBalances.has(tx.custno)) {
+                customerBalances.set(tx.custno, {
+                    custno: tx.custno,
+                    custname: tx.customerName || tx.custno,
+                    payterm: null,
+                    totalBilled: 0,
+                    totalPaid: 0,
+                    netOutstandingBalance: 0,
+                    activeTransactionCount: 0,
+                    openInvoiceCount: 0
+                });
+            }
+
+            const entry = customerBalances.get(tx.custno);
+            entry.totalBilled = toExactMoney(entry.totalBilled + tx.totalAmount);
+            entry.totalPaid = toExactMoney(entry.totalPaid + tx.totalPaid);
+            entry.netOutstandingBalance = toExactMoney(
+                entry.netOutstandingBalance + tx.remainingBalance
+            );
+            entry.activeTransactionCount += 1;
+            if (tx.remainingBalance > 0) {
+                entry.openInvoiceCount += 1;
+            }
+        }
+
+        let results = Array.from(customerBalances.values());
+
+        if (onlyUnpaid) {
+            results = results.filter(c => c.netOutstandingBalance > 0);
+        }
+
+        if (search) {
+            results = results.filter(c =>
+                `${c.custno} ${c.custname}`.toLowerCase().includes(search)
+            );
+        }
+
+        results.sort((a, b) => b.netOutstandingBalance - a.netOutstandingBalance || a.custname.localeCompare(b.custname));
+
+        return res.status(200).json({
+            success: true,
+            onlyUnpaid,
+            customers: results
+        });
+    } catch (err) {
+        console.error('Error loading customer balances:', err.message);
+        return res.status(500).json({ error: 'Failed to load customer balance view.' });
+    }
+});
+
+// Requirement 2 (Drill-Down): Open invoices & payment history breakdown for a specific customer
+router.get('/balances/customers/:custno/open-invoices', requireAuth, async (req, res) => {
+    try {
+        const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
+        if (!custno) {
+            return res.status(400).json({ error: 'Customer number is required.' });
+        }
+
+        const { transactions } = await buildActiveTransactionBalances({ custno });
+        const openInvoices = transactions.filter(tx => tx.remainingBalance > 0);
+
+        const netOutstandingBalance = openInvoices.reduce(
+            (sum, tx) => toExactMoney(sum + tx.remainingBalance),
+            0
+        );
+
+        return res.status(200).json({
+            success: true,
+            custno,
+            openInvoiceCount: openInvoices.length,
+            netOutstandingBalance,
+            invoices: openInvoices
+        });
+    } catch (err) {
+        console.error('Error loading customer open invoices:', err.message);
+        return res.status(500).json({ error: 'Failed to load customer open invoices.' });
     }
 });
 
