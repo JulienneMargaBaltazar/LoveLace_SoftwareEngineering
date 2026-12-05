@@ -3,7 +3,7 @@ window.RIGHTS_CATALOGUE = {
   products: ['product.view', 'product.add', 'product.edit', 'product.delete', 'product.adjust_stock', 'product.export'],
   hr: ['hr.view', 'hr.add', 'hr.edit', 'hr.delete', 'hr.view_job_history', 'hr.edit_job_history', 'hr.manage_departments', 'hr.export'],
   sales: ['sales.view', 'sales.add', 'sales.edit', 'sales.void', 'sales.view_invoices', 'sales.export'],
-  reports: ['reports.view_sales', 'reports.view_inventory', 'reports.view_customers', 'reports.view_hr', 'reports.export_pdf', 'reports.export_csv'],
+  reports: ['top-customers', 'top-products', 'all-employees', 'active-employees', 'employee-job-history', 'top-sales', 'product-master-list'],
   admin: ['users.view', 'users.assign_rights', 'users.manage_status', 'audit.view', 'records.restore']
 };
 
@@ -47,26 +47,26 @@ function handleRoleChangedRedirect(message, seconds = 4) {
     </div>
   `;
 
-if (!window.__roleChangeFetchWrapped) {
-  window.__roleChangeFetchWrapped = true;
-  const nativeFetch = window.fetch.bind(window);
+  if (!window.__roleChangeFetchWrapped) {
+    window.__roleChangeFetchWrapped = true;
+    const nativeFetch = window.fetch.bind(window);
 
-  window.fetch = async function (...args) {
-    const response = await nativeFetch(...args);
+    window.fetch = async function (...args) {
+      const response = await nativeFetch(...args);
 
-    if (response.status === 401) {
-      try {
-        const cloned = response.clone();
-        const data = await cloned.json();
-        if (data && data.code === 'ROLE_CHANGED') {
-          handleRoleChangedRedirect(data.error, 4);
-        }
-      } catch (_) {}
-    }
+      if (response.status === 401) {
+        try {
+          const cloned = response.clone();
+          const data = await cloned.json();
+          if (data && data.code === 'ROLE_CHANGED') {
+            handleRoleChangedRedirect(data.error, 4);
+          }
+        } catch (_) {}
+      }
 
-    return response;
-  };
-}
+      return response;
+    };
+  }
 
   overlay.querySelector('p').textContent = msg;
   document.body.appendChild(overlay);
@@ -158,7 +158,11 @@ window.loadCurrentUserSession = async function () {
 
 window.hasRole = (...roles) => roles.includes(window.CURRENT_USER.role);
 window.hasRight = (right) => window.CURRENT_USER.role === 'superadmin' || window.CURRENT_USER.rights.includes('*') || window.CURRENT_USER.rights.includes(right);
-window.hasModuleAccess = (prefix) => window.CURRENT_USER.role === 'superadmin' || window.CURRENT_USER.rights.includes('*') || window.CURRENT_USER.rights.some((r) => r.startsWith(prefix));
+window.hasModuleAccess = (prefix) => {
+  if (window.CURRENT_USER.role === 'superadmin' || window.CURRENT_USER.rights.includes('*')) return true;
+  const catalogueKeys = window.RIGHTS_CATALOGUE[prefix] || [];
+  return window.CURRENT_USER.rights.some((r) => r.startsWith(prefix) || catalogueKeys.includes(r));
+};
 window.logoutUser = async () => {
   try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); }
   finally { window.location.href = '/login.html'; }
