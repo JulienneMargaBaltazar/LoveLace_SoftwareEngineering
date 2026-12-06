@@ -1020,23 +1020,6 @@ function normalizeIsoDate(raw) {
     return trimmed;
 }
 
-async function getActiveProductOrError(prodcode) {
-    const { data, error } = await supabase
-        .from('product')
-        .select('prodcode, description, unit, is_deleted')
-        .eq('prodcode', prodcode)
-        .maybeSingle();
-
-    if (error) throw error;
-    if (!data) {
-        return { ok: false, status: 404, error: `Product "${prodcode}" not found.` };
-    }
-    if (data.is_deleted) {
-        return { ok: false, status: 409, error: `Product "${prodcode}" is archived.` };
-    }
-    return { ok: true, product: data };
-}
-
 // GET /api/admin/products & /api/admin/product
 router.get(
     ['/products', '/product'],
@@ -1417,7 +1400,7 @@ router.get('/product/:prodcode/prices', requireAuth, requireAnyRight('product'),
     }
 });
 
-// POST /api/admin/product/:prodcode/prices
+// POST /api/admin/product/:prodcode/prices (Transaction-scoped audit RPC)
 router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('product', 'add-price'), async (req, res) => {
     const actorUserId = getActorUserId(req);
     if (!actorUserId) {
@@ -1439,64 +1422,19 @@ router.post('/product/:prodcode/prices', requireAuth, requireModuleRight('produc
     }
 
     try {
-        const prodCheck = await getActiveProductOrError(prodcode);
-        if (!prodCheck.ok) {
-            return res.status(prodCheck.status).json({ error: prodCheck.error });
-        }
+        const { data: price, error } = await supabase.rpc('rpc_add_price_entry', {
+            p_actor_user_id: actorUserId,
+            p_prodcode: prodcode,
+            p_unitprice: unitprice,
+            p_effdate: effdate
+        });
 
-        const { data: existing, error: dupError } = await supabase
-            .from('pricehist')
-            .select('prodcode, effdate, unitprice, is_deleted')
-            .eq('prodcode', prodcode)
-            .eq('effdate', effdate)
-            .maybeSingle();
-
-        if (dupError) throw dupError;
-
-        if (existing && existing.is_deleted === false) {
-            return res.status(409).json({
-                error: `A price entry for "${prodcode}" on effective date ${effdate} already exists.`
-            });
-        }
-
-        if (existing && existing.is_deleted === true) {
-            const { data: restored, error: restoreError } = await supabase
-                .from('pricehist')
-                .update({
-                    unitprice,
-                    is_deleted: false
-                })
-                .eq('prodcode', prodcode)
-                .eq('effdate', effdate)
-                .select('prodcode, unitprice, effdate, is_deleted')
-                .single();
-
-            if (restoreError) throw restoreError;
-
-            return res.status(201).json({
-                success: true,
-                message: 'Price entry restored and updated successfully.',
-                price: restored
-            });
-        }
-
-        const { data: created, error: insertError } = await supabase
-            .from('pricehist')
-            .insert({
-                prodcode,
-                unitprice,
-                effdate,
-                is_deleted: false
-            })
-            .select('prodcode, unitprice, effdate, is_deleted')
-            .single();
-
-        if (insertError) throw insertError;
+        if (error) throw error;
 
         return res.status(201).json({
             success: true,
             message: 'Price entry added successfully.',
-            price: created
+            price
         });
     } catch (err) {
         if (err?.code === '23505') {
@@ -3219,12 +3157,18 @@ router.get(
     }
 );
 
+// POST /api/admin/sales (Atomic RPC with p_actor_user_id)
 router.post(
     '/sales',
     requireAuth,
     requireModuleRight('sales', 'add-sale'),
     requireModuleRight('sales', 'add-sale-detail'),
     async (req, res) => {
+        const actorUserId = getActorUserId(req);
+        if (!actorUserId) {
+            return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+        }
+
         const { custno, empno, salesdate, items } = req.body;
         const effectiveSalesDate = typeof salesdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(salesdate.trim())
             ? salesdate.trim()
@@ -3289,39 +3233,26 @@ router.post(
 
             const transno = await generateNextTransNo(supabase);
 
-            const { data: sale, error: saleError } = await supabase
-                .from('sales')
-                .insert({
-                    transno,
-                    salesdate: effectiveSalesDate,
-                    custno,
-                    empno,
-                    is_deleted: false,
-                    deleted_at: null
-                })
-                .select()
-                .single();
+            const { data: sale, error: rpcError } = await supabase.rpc('rpc_create_sale', {
+                p_actor_user_id: actorUserId,
+                p_transno: transno,
+                p_salesdate: effectiveSalesDate,
+                p_custno: custno,
+                p_empno: empno,
+                p_items: normalizedItems.map(({ prodcode, quantity, unit_price }) => ({
+                    prodcode,
+                    quantity,
+                    unit_price
+                }))
+            });
 
-            if (saleError) throw saleError;
-
-            const detailRows = normalizedItems.map(item => ({
-                transno,
-                prodcode: item.prodcode,
-                quantity: item.quantity,
-                unit_price: item.unit_price
-            }));
-
-            const { error: detailError } = await supabase
-                .from('salesdetail')
-                .insert(detailRows);
-
-            if (detailError) {
-                await supabase.from('sales').delete().eq('transno', transno);
-                throw detailError;
-            }
+            if (rpcError) throw rpcError;
 
             res.status(201).json({ success: true, transno, sale, items: normalizedItems });
         } catch (err) {
+            const mapped = mapRpcErrorToHttp(err);
+            if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
             console.error('Error creating sale:', err.message);
             res.status(500).json({ error: 'Failed to create sale transaction.' });
         }
@@ -3404,37 +3335,50 @@ router.get('/sales/:transno/details', requireAuth, async (req, res) => {
     }
 });
 
+// PATCH /api/admin/sales/:transno (Uses rpc_update_sale)
 router.patch('/sales/:transno', requireAuth, requireModuleRight('sales', 'edit-sale'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     try {
         const transno = String(req.params.transno || '').trim();
-        await assertSaleIsActive(transno);
+        const custno = typeof req.body.custno === 'string' && req.body.custno.trim() ? req.body.custno.trim() : null;
+        const empno = typeof req.body.empno === 'string' && req.body.empno.trim() ? req.body.empno.trim() : null;
+        const salesdate = typeof req.body.salesdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.salesdate.trim())
+            ? req.body.salesdate.trim()
+            : null;
 
-        const updates = {};
-        if (typeof req.body.custno === 'string' && req.body.custno.trim()) updates.custno = req.body.custno.trim();
-        if (typeof req.body.empno === 'string' && req.body.empno.trim()) updates.empno = req.body.empno.trim();
-        if (typeof req.body.salesdate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.salesdate.trim())) {
-            updates.salesdate = req.body.salesdate.trim();
-        }
-
-        if (Object.keys(updates).length === 0) {
+        if (!custno && !empno && !salesdate) {
             return res.status(400).json({ error: 'No valid sale header fields provided.' });
         }
 
-        const { data, error } = await supabase
-            .from('sales')
-            .update(updates)
-            .eq('transno', transno)
-            .select()
-            .single();
+        const { data, error } = await supabase.rpc('rpc_update_sale', {
+            p_actor_user_id: actorUserId,
+            p_transno: transno,
+            p_custno: custno,
+            p_empno: empno,
+            p_salesdate: salesdate
+        });
 
         if (error) throw error;
         return res.status(200).json({ success: true, sale: data });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         return res.status(err.status || 500).json({ error: err.message, code: err.code });
     }
 });
 
+// PUT /api/admin/sales/:transno/items (Uses rpc_sync_sale_items)
 router.put('/sales/:transno/items', requireAuth, async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     try {
         const { transno } = req.params;
         const { items } = req.body;
@@ -3518,55 +3462,17 @@ router.put('/sales/:transno/items', requireAuth, async (req, res) => {
             updatedItems.push({ prodcode, quantity, unit_price: unitPrice, line_total: lineTotal });
         }
 
-        for (const oldRow of (existingRows || [])) {
-            if (!mergedMap.has(oldRow.prodcode)) {
-                if ('is_deleted' in oldRow) {
-                    const { error: softDelErr } = await supabase
-                        .from('salesdetail')
-                        .update({ is_deleted: true })
-                        .eq('transno', transno)
-                        .eq('prodcode', oldRow.prodcode);
-                    if (softDelErr) throw softDelErr;
-                } else {
-                    const { error: hardDelErr } = await supabase
-                        .from('salesdetail')
-                        .delete()
-                        .eq('transno', transno)
-                        .eq('prodcode', oldRow.prodcode);
-                    if (hardDelErr) throw hardDelErr;
-                }
-            }
-        }
+        const { error: syncErr } = await supabase.rpc('rpc_sync_sale_items', {
+            p_actor_user_id: actorUserId,
+            p_transno: transno,
+            p_items: updatedItems.map(({ prodcode, quantity, unit_price }) => ({
+                prodcode,
+                quantity,
+                unit_price
+            }))
+        });
 
-        for (const item of updatedItems) {
-            const existing = allExistingMap.get(item.prodcode);
-            if (existing) {
-                const updateFields = { quantity: item.quantity };
-                if ('unit_price' in existing) updateFields.unit_price = item.unit_price;
-                if ('is_deleted' in existing) updateFields.is_deleted = false;
-
-                const { error: updErr } = await supabase
-                    .from('salesdetail')
-                    .update(updateFields)
-                    .eq('transno', transno)
-                    .eq('prodcode', item.prodcode);
-                if (updErr) throw updErr;
-            } else {
-                const insertRow = {
-                    transno,
-                    prodcode: item.prodcode,
-                    quantity: item.quantity,
-                    unit_price: item.unit_price
-                };
-                const { error: insErr } = await supabase.from('salesdetail').insert([insertRow]);
-                if (insErr) {
-                    const { error: fallbackErr } = await supabase
-                        .from('salesdetail')
-                        .insert([{ transno, prodcode: item.prodcode, quantity: item.quantity }]);
-                    if (fallbackErr) throw fallbackErr;
-                }
-            }
-        }
+        if (syncErr) throw syncErr;
 
         const { data: paymentRes } = await supabase
             .from('payment')
@@ -3587,12 +3493,21 @@ router.put('/sales/:transno/items', requireAuth, async (req, res) => {
             items: updatedItems
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error updating sale items:', err.message);
         return res.status(err.status || 500).json({ error: err.message, code: err.code });
     }
 });
 
+// DELETE /api/admin/sales/:transno (Uses rpc_soft_delete_sale)
 router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delete-sale'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     try {
         const transno = String(req.params.transno || '').trim();
         if (!transno) {
@@ -3627,66 +3542,45 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delet
             });
         }
 
-        const nowIso = new Date().toISOString();
-
-        const { error: detErr } = await supabase
-            .from('salesdetail')
-            .update({ is_deleted: true })
-            .eq('transno', transno);
-
-        if (detErr) throw detErr;
-
-        const { error: delErr } = await supabase
-            .from('sales')
-            .update({ is_deleted: true, deleted_at: nowIso })
-            .eq('transno', transno);
+        const { data, error: delErr } = await supabase.rpc('rpc_soft_delete_sale', {
+            p_actor_user_id: actorUserId,
+            p_transno: transno
+        });
 
         if (delErr) throw delErr;
 
         return res.status(200).json({
             success: true,
             transno,
-            deleted_at: nowIso,
+            deleted_at: data?.deleted_at || new Date().toISOString(),
             status: 'Voided/Archived'
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error deleting sale:', err.message);
         return res.status(err.status || 500).json({ error: err.message, code: err.code });
     }
 });
 
+// PATCH /api/admin/sales/:transno/restore (Uses rpc_restore_sale)
 router.patch('/sales/:transno/restore', requireAuth, requireModuleRight('sales', 'delete-sale'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     try {
         const transno = String(req.params.transno || '').trim();
         if (!transno) {
             return res.status(400).json({ error: 'Transaction number is required.' });
         }
 
-        const { data: sale, error: saleErr } = await supabase
-            .from('sales')
-            .select('transno, is_deleted, deleted_at')
-            .eq('transno', transno)
-            .maybeSingle();
-
-        if (saleErr) throw saleErr;
-        if (!sale) {
-            return res.status(404).json({ error: `Transaction ${transno} not found.` });
-        }
-        if (sale.is_deleted !== true && sale.deleted_at === null) {
-            return res.status(400).json({ error: `Transaction ${transno} is already active.` });
-        }
-
-        const { error: detRestoreErr } = await supabase
-            .from('salesdetail')
-            .update({ is_deleted: false })
-            .eq('transno', transno);
-
-        if (detRestoreErr) throw detRestoreErr;
-
-        const { error: restoreErr } = await supabase
-            .from('sales')
-            .update({ is_deleted: false, deleted_at: null })
-            .eq('transno', transno);
+        const { error: restoreErr } = await supabase.rpc('rpc_restore_sale', {
+            p_actor_user_id: actorUserId,
+            p_transno: transno
+        });
 
         if (restoreErr) throw restoreErr;
 
@@ -3697,6 +3591,9 @@ router.patch('/sales/:transno/restore', requireAuth, requireModuleRight('sales',
             message: `Transaction ${transno} restored to active status.`
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error restoring sale:', err.message);
         return res.status(500).json({ error: 'Failed to restore sale transaction.' });
     }
@@ -3712,6 +3609,11 @@ const ALLOWED_PAYMENT_METHODS = new Set([
 ]);
 
 router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
+    const actorUserId = getActorUserId(req);
+    if (!actorUserId) {
+        return res.status(401).json({ error: 'Unauthorized: Authenticated session user context is required.' });
+    }
+
     try {
         const transno = typeof req.params.transno === 'string' ? req.params.transno.trim() : '';
         const payment_date = typeof req.body.payment_date === 'string' ? req.body.payment_date.trim() : '';
@@ -3738,7 +3640,6 @@ router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales',
             return res.status(400).json({ error: 'Reference note must be 255 characters or fewer.' });
         }
 
-        const actorUserId = getActorUserId(req);
         const normalizedAmount = toExactMoney(rawAmount);
 
         const { data, error } = await supabase.rpc('rpc_record_sale_payment', {
@@ -3784,6 +3685,9 @@ router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales',
             }
         });
     } catch (err) {
+        const mapped = mapRpcErrorToHttp(err);
+        if (mapped) return res.status(mapped.status).json({ error: mapped.message });
+
         console.error('Error recording sale payment:', err.message);
         return res.status(err.status || 500).json({ error: err.message, code: err.code });
     }
