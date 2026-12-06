@@ -700,12 +700,23 @@
         function renderStatusDonutChart(sales) {
             let active = 0, pending = 0, inactive = 0;
             sales.forEach(s => {
-                const st = String(s.status || 'active').toLowerCase();
-                if (st === 'pending') pending++;
-                else if (st === 'inactive' || st === 'cancelled') inactive++;
-                else active++;
-            });
+        const st = String(s.status || '').trim().toLowerCase();
+        const isDeleted =
+            Boolean(s.is_deleted) ||
+            st.includes('void') ||
+            st.includes('archiv') ||
+            st === 'deleted' ||
+            st === 'inactive' ||
+            st === 'cancelled';
 
+        if (isDeleted) {
+            inactive++;
+        } else if (st === 'pending' || st === 'unpaid' || st === 'partially paid') {
+            pending++;
+        } else {
+            active++;
+        }
+    });
             if (statusChartInstance) statusChartInstance.destroy();
             statusChartInstance = new Chart(document.getElementById('statusDonutChart'), {
                 type: 'doughnut',
