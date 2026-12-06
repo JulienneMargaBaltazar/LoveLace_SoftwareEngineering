@@ -13,6 +13,75 @@
 .sidebar-logout-btn{width:100%;background:#dc2626;color:#fff;border:0;padding:.5rem .75rem;border-radius:4px;cursor:pointer;font-weight:500;font-size:.875rem}
 .sidebar-logout-btn:hover{background:#b91c1c}
 
+/* Muted LoveLace workspace backdrop & Tile Layout Overrides */
+body.admin-layout,
+body.admin-layout .main-content {
+    background: rgba(204, 204, 255, 0.22) !important;
+}
+
+/* SIDEBAR AS A FLOATING TILE */
+body.admin-layout aside.sidebar {
+    background: #FFFFFF !important;
+    border: 1px solid rgba(163, 163, 204, 0.45) !important;
+    border-radius: 20px !important;
+    margin: 1rem 0 1rem 1rem !important;
+    height: calc(100vh - 2rem) !important;
+    box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+    overflow-y: auto;
+}
+
+body.admin-layout .nav-menu .nav-item.active > a {
+    background: rgba(204, 204, 255, 0.35) !important;
+    color: #292966 !important;
+    border-radius: 12px;
+    font-weight: 600;
+}
+
+body.admin-layout .nav-menu .nav-item > a {
+    border-radius: 12px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+body.admin-layout .nav-menu .nav-item > a:hover {
+    background: rgba(204, 204, 255, 0.18) !important;
+}
+
+/* HEADER AS A FLOATING TILE */
+body.admin-layout header.top-header {
+    background: #FFFFFF !important;
+    border: 1px solid rgba(163, 163, 204, 0.45) !important;
+    border-radius: 18px !important;
+    margin: 1rem 1.5rem 0 1.5rem !important;
+    padding: 0.9rem 1.4rem !important;
+    box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    width: auto !important;
+}
+
+/* Full-width outer container */
+.main-content .dashboard-container {
+    max-width: 100% !important;
+    width: 100% !important;
+    padding: 1rem 1.5rem 1.75rem !important;
+    gap: 1rem !important;
+}
+
+/* 1 BIG MAIN TILE wrapping the workspace */
+.canva-main-tile {
+    background: #FFFFFF;
+    border: 1px solid rgba(163, 163, 204, 0.45);
+    border-radius: 20px;
+    padding: 1.5rem;
+    box-shadow: 0 10px 28px rgba(92, 92, 153, 0.09);
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    width: 100%;
+}
+
 /* Figma Alignment Overrides */
 .filter-tabs { display: flex; gap: 1.5rem; align-items: center; }
 .tab-btn { background: none; border: none; font-size: 0.85rem; color: #64748b; cursor: pointer; padding-bottom: 0.25rem; font-weight: 500; }
@@ -82,6 +151,16 @@
 .admin-layout #historyModal #saveJobHistoryBtn:hover {
     background-color: #1d4ed8 !important;
 }
+
+@media (max-width: 1180px) {
+    body.admin-layout aside.sidebar {
+        margin: 0.75rem 0.75rem 0 0.75rem !important;
+        height: auto !important;
+    }
+    body.admin-layout header.top-header {
+        margin: 0.75rem 1rem 0 1rem !important;
+    }
+}
 </style>
 </head>
 <body class="admin-layout flex h-screen w-full overflow-hidden bg-[#F4F6F9]">
@@ -118,7 +197,7 @@
         </div>
     </aside>
 
-    <main class="flex-1 w-full flex flex-col overflow-y-auto">
+    <main class="main-content flex-1 w-full flex flex-col overflow-y-auto">
         <header class="top-header bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
             <div>
                 <h1 class="text-xl font-bold text-gray-900">Human Resources</h1>
@@ -136,51 +215,54 @@
         </header>
 
         <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
-            <!-- Segment Navigation Bar (Employees / Jobs / Departments) -->
-            <nav class="bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3 flex items-center gap-2 overflow-x-auto" aria-label="Human resources views">
-                <button type="button" id="empTabBtn" onclick="switchHRSegment('employees')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white whitespace-nowrap">Employees</button>
-                <button type="button" id="jobsTabBtn" onclick="switchHRSegment('jobs')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg whitespace-nowrap">Jobs</button>
-                <button type="button" id="deptTabBtn" onclick="switchHRSegment('departments')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg whitespace-nowrap">Departments</button>
-            </nav>
+            <!-- 1 BIG MAIN TILE -->
+            <div class="canva-main-tile">
+                <!-- Segment Navigation Bar (Employees / Jobs / Departments) -->
+                <nav class="bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3 flex items-center gap-2 overflow-x-auto" aria-label="Human resources views">
+                    <button type="button" id="empTabBtn" onclick="switchHRSegment('employees')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white whitespace-nowrap">Employees</button>
+                    <button type="button" id="jobsTabBtn" onclick="switchHRSegment('jobs')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg whitespace-nowrap">Jobs</button>
+                    <button type="button" id="deptTabBtn" onclick="switchHRSegment('departments')" class="hr-segment-tab px-3.5 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-lg whitespace-nowrap">Departments</button>
+                </nav>
 
-            <section class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div class="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h2 id="directoryTitle" class="font-bold text-gray-900 text-base">Employee Directory</h2>
-                        <p id="directoryDescription" class="text-xs text-gray-500">Review employee records, employment status, and job history.</p>
+                <section class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h2 id="directoryTitle" class="font-bold text-gray-900 text-base">Employee Directory</h2>
+                            <p id="directoryDescription" class="text-xs text-gray-500">Review employee records, employment status, and job history.</p>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <input id="searchInput" type="search" oninput="filterTableData()" placeholder="Search records..." class="px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                            <button id="addRecordBtn" type="button" onclick="openAddModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                                <i class="fa-solid fa-plus"></i> Add Employee
+                            </button>
+                            <button id="refreshBtn" type="button" class="shrink-0 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5">
+                                <i id="refreshIcon" class="fa-solid fa-rotate"></i>
+                            </button>
+                        </div>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <input id="searchInput" type="search" oninput="filterTableData()" placeholder="Search records..." class="px-3 py-1.5 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
-                        <button id="addRecordBtn" type="button" onclick="openAddModal()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                            <i class="fa-solid fa-plus"></i> Add Employee
-                        </button>
-                        <button id="refreshBtn" type="button" class="shrink-0 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5">
-                            <i id="refreshIcon" class="fa-solid fa-rotate"></i>
-                        </button>
+
+                    <div id="errorContainer" role="alert" aria-live="polite" class="px-6 pt-3 text-xs font-medium text-red-600"></div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse figma-table">
+                            <thead>
+                                <tr id="tableHeaderRow" class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                    <!-- Populated dynamically -->
+                                </tr>
+                            </thead>
+                            <tbody id="directoryTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr><td colspan="9" class="py-6 text-center text-gray-400">Loading records...</td></tr>
+                            </tbody>
+                        </table>
                     </div>
-                </div>
 
-                <div id="errorContainer" role="alert" aria-live="polite" class="px-6 pt-3 text-xs font-medium text-red-600"></div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse figma-table">
-                        <thead>
-                            <tr id="tableHeaderRow" class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
-                                <!-- Populated dynamically -->
-                            </tr>
-                        </thead>
-                        <tbody id="directoryTableBody" class="divide-y divide-gray-100 text-sm">
-                            <tr><td colspan="9" class="py-6 text-center text-gray-400">Loading records...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Table Footer Row Counter -->
-                <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                    <span id="hrRowCountInfo">Showing 0 of 0</span>
-                    <span class="font-medium text-gray-700">Page 1 of 1</span>
-                </div>
-            </section>
+                    <!-- Table Footer Row Counter -->
+                    <div class="px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                        <span id="hrRowCountInfo">Showing 0 of 0</span>
+                        <span class="font-medium text-gray-700">Page 1 of 1</span>
+                    </div>
+                </section>
+            </div>
         </div>
     </main>
 
