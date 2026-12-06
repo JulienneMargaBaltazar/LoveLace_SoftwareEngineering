@@ -99,3 +99,61 @@ if (document.readyState === 'loading') {
 }
 
 document.addEventListener('userLoaded', applyLayoutAndPermissions);
+
+function initMobileDrawer() {
+  if (document.getElementById('mobile-drawer-backdrop')) return;
+
+  const sidebar = document.querySelector('body.admin-layout .sidebar');
+  if (!sidebar) return;
+
+  const toggleBtn =
+    document.getElementById('mobile-drawer-toggle') ||
+    document.querySelector('[data-drawer-toggle], .hamburger, .menu-toggle');
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'mobile-drawer-backdrop';
+  backdrop.className = 'mobile-drawer-backdrop';
+  document.body.appendChild(backdrop);
+
+  function isDrawerOpen() {
+    return sidebar.classList.contains('drawer-open');
+  }
+
+  function setDrawerState(open) {
+    sidebar.classList.toggle('drawer-open', open);
+    backdrop.classList.toggle('active', open);
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setDrawerState(!isDrawerOpen());
+    });
+  }
+
+  sidebar.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const link = e.target.closest('a');
+    if (link) {
+      setDrawerState(false);
+    }
+  });
+
+  backdrop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDrawerState(false);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!isDrawerOpen()) return;
+    if (!sidebar.contains(e.target) && (!toggleBtn || !toggleBtn.contains(e.target))) {
+      setDrawerState(false);
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 768) {
+      setDrawerState(false);
+    }
+  });
+}
