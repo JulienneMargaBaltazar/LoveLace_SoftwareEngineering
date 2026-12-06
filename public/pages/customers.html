@@ -178,13 +178,13 @@
             <li class="nav-item" data-module="reports"><a href="/reports">📈 Reports</a></li>
             <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
             <li class="nav-item"><a href="settings.html">🔧 System Settings</a></li>
-            
+
             <!-- LOGOUT CONTAINER MATCHING USER DASHBOARD REDIRECT -->
             <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
                 <a href="/" style="color: #ef4444 !important;" id="logoutBtn">🚪 Logout</a>
             </li>
         </ul>
-        
+
         <div class="sidebar-profile">
             <div class="profile-info">
                 <div class="avatar">👑</div>
@@ -198,7 +198,7 @@
 
     <!-- Main Workspace Area -->
     <main class="flex-1 w-full flex flex-col overflow-y-auto">
-        
+
         <!-- Header Bar -->
         <header class="top-header bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
             <div>
@@ -241,7 +241,7 @@
                                 <i class="fa-solid fa-filter"></i> Filter
                             </button>
                         </div>
-                        
+
                         <div class="flex items-center gap-3">
                             <div class="relative">
                                 <input type="text" id="searchInput" oninput="handleSearchInput()" placeholder="Search code, name, or address..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
@@ -382,7 +382,7 @@
 
     const directoryState = {
         q: '',
-        status: 'active', // Soft-deleted customers excluded by default
+        status: 'active',
         payTerms: '',
         page: 1,
         pageSize: DEFAULT_PAGE_SIZE,
@@ -394,7 +394,6 @@
         readStateFromUrl();
         await checkSession();
 
-        // For ordinary users (role_id === 3), show all customers (including soft-deleted) by default
         const urlParams = new URLSearchParams(window.location.search);
         if (currentUserRoleId === 3 && !urlParams.has('status')) {
             directoryState.status = 'all';
