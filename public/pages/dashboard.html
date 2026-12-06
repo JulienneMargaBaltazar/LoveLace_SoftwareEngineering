@@ -781,11 +781,24 @@
                 const transNo = s.transno || s.trans_no || s.id || 'N/A';
                 const cust = s.custname || s.customer_name || s.custno || 'N/A';
                 const amt = Number(s.totalSales ?? s.total ?? s.totalAmount ?? s.total_amount ?? s.amount ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                const status = String(s.status || 'Active');
-                const isPending = status.toLowerCase() === 'pending';
-                const badgeStyle = isPending
-                    ? 'background:#FEF3C7; color:#92400E;'
-                    : 'background:#DCFCE7; color:#15803D;';
+               const status = String(s.status || 'Paid');
+        const stLower = status.trim().toLowerCase();
+        const isDeleted =
+            Boolean(s.is_deleted) ||
+            stLower.includes('void') ||
+            stLower.includes('archiv') ||
+            stLower === 'deleted' ||
+            stLower === 'inactive' ||
+            stLower === 'cancelled';
+
+        let badgeStyle = 'background:#DCFCE7; color:#15803D;';
+        if (isDeleted) {
+            badgeStyle = 'background:#FEE2E2; color:#B91C1C;';
+        } else if (stLower === 'partially paid' || stLower === 'pending') {
+            badgeStyle = 'background:#FEF3C7; color:#92400E;';
+        } else if (stLower === 'unpaid') {
+            badgeStyle = 'background:#FFEDD5; color:#C2410C;';
+        }
                 return `
                     <tr>
                         <td style="font-weight:600; color:#5C5C99;">${transNo}</td>
