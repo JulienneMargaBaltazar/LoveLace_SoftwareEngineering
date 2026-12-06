@@ -1,36 +1,20 @@
-function initMobileDrawer() {
+function initSidebarToggle() {
   const sidebar = document.querySelector('body.admin-layout .sidebar');
-  if (!sidebar) return;
-
-  if (sidebar.dataset.drawerReady === 'true') return;
-  sidebar.dataset.drawerReady = 'true';
-
-  let backdrop = document.getElementById('mobile-drawer-backdrop');
-  if (!backdrop) {
-    backdrop = document.createElement('div');
-    backdrop.id = 'mobile-drawer-backdrop';
-    backdrop.className = 'mobile-drawer-backdrop';
-    document.body.appendChild(backdrop);
-  }
+  if (!sidebar || sidebar.dataset.sidebarToggleReady === 'true') return;
+  sidebar.dataset.sidebarToggleReady = 'true';
 
   function isOpen() {
-    return sidebar.classList.contains('drawer-open');
+    return sidebar.classList.contains('sidebar-open');
   }
 
-  function setDrawer(open) {
-    sidebar.classList.toggle('drawer-open', open);
-    backdrop.classList.toggle('active', open);
+  function setOpen(open) {
+    sidebar.classList.toggle('sidebar-open', open);
   }
-
-  backdrop.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDrawer(false);
-  });
 
   sidebar.addEventListener('click', (e) => {
+    e.stopPropagation();
     if (e.target.closest('a')) {
-      setDrawer(false);
+      setOpen(false);
     }
   });
 
@@ -42,24 +26,24 @@ function initMobileDrawer() {
     if (toggleBtn) {
       e.preventDefault();
       e.stopPropagation();
-      setDrawer(!isOpen());
+      setOpen(!isOpen());
       return;
     }
 
     if (isOpen() && !sidebar.contains(e.target)) {
-      setDrawer(false);
+      setOpen(false);
     }
   });
 
   window.addEventListener('resize', () => {
     if (window.innerWidth > 768) {
-      setDrawer(false);
+      setOpen(false);
     }
   });
 }
 
 function applyLayoutAndPermissions() {
-  initMobileDrawer();
+  initSidebarToggle();
 
   const user = window.CURRENT_USER;
   if (!user || !user.id) return;
@@ -106,9 +90,9 @@ function applyLayoutAndPermissions() {
 }
 
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initMobileDrawer);
+  document.addEventListener('DOMContentLoaded', initSidebarToggle);
 } else {
-  initMobileDrawer();
+  initSidebarToggle();
 }
 
 document.addEventListener('userLoaded', applyLayoutAndPermissions);
