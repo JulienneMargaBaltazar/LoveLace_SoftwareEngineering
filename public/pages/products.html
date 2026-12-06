@@ -38,6 +38,75 @@
            background-color: #b91c1c;
        }
 
+       /* Muted LoveLace workspace backdrop & Tile Layout Overrides */
+       body.admin-layout,
+       body.admin-layout .main-content {
+           background: rgba(204, 204, 255, 0.22) !important;
+       }
+
+       /* SIDEBAR AS A FLOATING TILE */
+       body.admin-layout aside.sidebar {
+           background: #FFFFFF !important;
+           border: 1px solid rgba(163, 163, 204, 0.45) !important;
+           border-radius: 20px !important;
+           margin: 1rem 0 1rem 1rem !important;
+           height: calc(100vh - 2rem) !important;
+           box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+           overflow-y: auto;
+       }
+
+       body.admin-layout .nav-menu .nav-item.active > a {
+           background: rgba(204, 204, 255, 0.35) !important;
+           color: #292966 !important;
+           border-radius: 12px;
+           font-weight: 600;
+       }
+
+       body.admin-layout .nav-menu .nav-item > a {
+           border-radius: 12px;
+           transition: background 0.15s ease, color 0.15s ease;
+       }
+
+       body.admin-layout .nav-menu .nav-item > a:hover {
+           background: rgba(204, 204, 255, 0.18) !important;
+       }
+
+       /* HEADER AS A FLOATING TILE */
+       body.admin-layout header.top-header {
+           background: #FFFFFF !important;
+           border: 1px solid rgba(163, 163, 204, 0.45) !important;
+           border-radius: 18px !important;
+           margin: 1rem 1.5rem 0 1.5rem !important;
+           padding: 0.9rem 1.4rem !important;
+           box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+           position: relative !important;
+           top: auto !important;
+           left: auto !important;
+           right: auto !important;
+           width: auto !important;
+       }
+
+       /* Full-width outer container */
+       .main-content .dashboard-container {
+           max-width: 100% !important;
+           width: 100% !important;
+           padding: 1rem 1.5rem 1.75rem !important;
+           gap: 1rem !important;
+       }
+
+       /* 1 BIG MAIN TILE wrapping the workspace */
+       .canva-main-tile {
+           background: #FFFFFF;
+           border: 1px solid rgba(163, 163, 204, 0.45);
+           border-radius: 20px;
+           padding: 1.5rem;
+           box-shadow: 0 10px 28px rgba(92, 92, 153, 0.09);
+           display: flex;
+           flex-direction: column;
+           gap: 1.15rem;
+           width: 100%;
+       }
+
        /* Figma Alignment Overrides */
        .filter-tabs {
            display: flex;
@@ -83,6 +152,16 @@
        .page-btn:disabled {
            opacity: 0.5;
            cursor: not-allowed;
+       }
+
+       @media (max-width: 1180px) {
+           body.admin-layout aside.sidebar {
+               margin: 0.75rem 0.75rem 0 0.75rem !important;
+               height: auto !important;
+           }
+           body.admin-layout header.top-header {
+               margin: 0.75rem 1rem 0 1rem !important;
+           }
        }
    </style>
 </head>
@@ -143,69 +222,74 @@
 
        <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
 
-           <!-- Table Controls Toolbar -->
-           <div class="flex justify-between items-center gap-3 flex-wrap">
-               <div class="flex items-center gap-2">
-                   <button id="filterBtn" type="button" class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                       <i class="fa-solid fa-filter"></i> <span id="filterBtnLabel">Filter</span>
-                       <select id="unitFilter" onclick="event.stopPropagation()" class="ml-2 bg-transparent border-none focus:outline-none text-xs cursor-pointer">
-                           <option value="all">All Units</option>
-                           <option value="ea">ea</option>
-                           <option value="pc">pc</option>
-                       </select>
-                   </button>
-               </div>
+           <!-- 1 BIG MAIN TILE -->
+           <div class="canva-main-tile">
 
-               <div class="flex items-center gap-3">
-                   <div class="relative">
-                       <input type="text" id="searchInput" placeholder="Search code or description..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
-                   </div>
-                   <button id="addProductBtn" type="button" onclick="openProductModal()" class="hidden px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
-                       <i class="fa-solid fa-plus"></i> Add Product
-                   </button>
-                   <button id="refreshBtn" type="button" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
-                       <i id="refreshIcon" class="fa-solid fa-rotate"></i>
-                   </button>
-               </div>
-           </div>
-
-           <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
-
-           <!-- MAIN PRODUCT DIRECTORY SECTION -->
-           <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-               <div class="overflow-x-auto">
-                   <table class="w-full text-left border-collapse figma-table">
-                       <thead>
-                           <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
-                               <th class="py-3.5 px-6">Product Code</th>
-                               <th class="py-3.5 px-6">Description</th>
-                               <th class="py-3.5 px-6">Unit</th>
-                               <th class="py-3.5 px-6">Current Price</th>
-                               <th class="py-3.5 px-6">Status</th>
-                               <th class="py-3.5 px-6 text-right">Actions</th>
-                           </tr>
-                       </thead>
-                       <tbody id="productTableBody" class="divide-y divide-gray-100 text-sm">
-                           <tr>
-                               <td colspan="6" class="py-6 text-center text-gray-400">Loading directory...</td>
-                           </tr>
-                       </tbody>
-                   </table>
-               </div>
-
-               <!-- Table Footer Pagination Bar -->
-               <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
-                   <span id="paginationInfo">Showing 0 of 0</span>
-                   <div class="pagination-controls flex items-center gap-2">
-                       <button id="prevPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Previous page">
-                           <i class="fa-solid fa-chevron-left"></i>
+               <!-- Table Controls Toolbar -->
+               <div class="flex justify-between items-center gap-3 flex-wrap">
+                   <div class="flex items-center gap-2">
+                       <button id="filterBtn" type="button" class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                           <i class="fa-solid fa-filter"></i> <span id="filterBtnLabel">Filter</span>
+                           <select id="unitFilter" onclick="event.stopPropagation()" class="ml-2 bg-transparent border-none focus:outline-none text-xs cursor-pointer">
+                               <option value="all">All Units</option>
+                               <option value="ea">ea</option>
+                               <option value="pc">pc</option>
+                           </select>
                        </button>
-                       <span id="pageIndicator" class="font-medium text-gray-700">Page 1 of 1</span>
-                       <button id="nextPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Next page">
-                           <i class="fa-solid fa-chevron-right"></i>
+                   </div>
+
+                   <div class="flex items-center gap-3">
+                       <div class="relative">
+                           <input type="text" id="searchInput" placeholder="Search code or description..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-48 sm:w-64">
+                       </div>
+                       <button id="addProductBtn" type="button" onclick="openProductModal()" class="hidden px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-md shadow-sm transition flex items-center gap-2">
+                           <i class="fa-solid fa-plus"></i> Add Product
+                       </button>
+                       <button id="refreshBtn" type="button" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto">
+                           <i id="refreshIcon" class="fa-solid fa-rotate"></i>
                        </button>
                    </div>
                </div>
+
+               <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
+
+               <!-- MAIN PRODUCT DIRECTORY SECTION -->
+               <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                   <div class="overflow-x-auto">
+                       <table class="w-full text-left border-collapse figma-table">
+                           <thead>
+                               <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                   <th class="py-3.5 px-6">Product Code</th>
+                                   <th class="py-3.5 px-6">Description</th>
+                                   <th class="py-3.5 px-6">Unit</th>
+                                   <th class="py-3.5 px-6">Current Price</th>
+                                   <th class="py-3.5 px-6">Status</th>
+                                   <th class="py-3.5 px-6 text-right">Actions</th>
+                               </tr>
+                           </thead>
+                           <tbody id="productTableBody" class="divide-y divide-gray-100 text-sm">
+                               <tr>
+                                   <td colspan="6" class="py-6 text-center text-gray-400">Loading directory...</td>
+                               </tr>
+                           </tbody>
+                       </table>
+                   </div>
+
+                   <!-- Table Footer Pagination Bar -->
+                   <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                       <span id="paginationInfo">Showing 0 of 0</span>
+                       <div class="pagination-controls flex items-center gap-2">
+                           <button id="prevPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Previous page">
+                               <i class="fa-solid fa-chevron-left"></i>
+                           </button>
+                           <span id="pageIndicator" class="font-medium text-gray-700">Page 1 of 1</span>
+                           <button id="nextPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Next page">
+                               <i class="fa-solid fa-chevron-right"></i>
+                           </button>
+                       </div>
+                   </div>
+               </div>
+
            </div>
 
        </div>

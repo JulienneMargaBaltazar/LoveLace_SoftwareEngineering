@@ -24,6 +24,28 @@
             }
         }
     </script>
+    <style>
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .animate-preview {
+            animation: fadeSlideIn 0.35s ease-out forwards;
+        }
+        @keyframes progressFill {
+            from { width: 0%; }
+            to { width: 100%; }
+        }
+        .progress-running {
+            animation: progressFill 4.5s linear infinite;
+        }
+    </style>
 </head>
 <body class="bg-[#CCCCFF]/20 text-[#292966] min-h-screen flex flex-col justify-between selection:bg-[#CCCCFF]">
 
@@ -43,16 +65,18 @@
 
     <!-- Hero Section -->
     <main class="flex-grow">
-        <!-- FIXED LINE BELOW: Changed items-center to items-start pt-12 -->
-        <section class="max-w-7xl mx-auto px-6 py-16 lg:py-24 grid grid-cols-1 lg:grid-cols-2 gap-12 items-start pt-12">
-            <div class="space-y-6">
-                <!-- Updated Tagline -->
-                <h1 class="text-4xl lg:text-6xl font-extrabold tracking-tight text-[#292966] leading-[1.15]">
+        <section class="max-w-7xl mx-auto px-6 py-12 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+            <!-- Left Hero Copy -->
+            <div class="lg:col-span-5 space-y-6 pt-2">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#A3A3CC]/50 text-xs font-semibold text-[#5C5C99] shadow-2xs">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Analytics, HR, Operations &amp; Reports
+                </div>
+                <h1 class="text-4xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight text-[#292966] leading-[1.12]">
                     Streamline your operations.<br><span class="text-[#5C5C99]">Scale your business.</span>
                 </h1>
-                <!-- Updated Subtext -->
                 <p class="text-base lg:text-lg text-[#5C5C99] max-w-xl leading-relaxed">
-                    LoveLace ERP brings your customers, products, sales, and human resources together into one intuitive platform. Empower your team with real-time insights and automated workflows designed to accelerate growth.
+                    LoveLace ERP brings your real-time analytics dashboard, human resources, customers, products, sales, and operational reports together into one intuitive platform.
                 </p>
                 <div class="flex flex-col sm:flex-row gap-4 pt-2">
                     <a href="/login.html" class="bg-[#292966] hover:bg-[#5C5C99] text-white text-center px-8 py-3.5 rounded-xl font-semibold shadow-md shadow-[#292966]/20 transition">Sign In to Dashboard</a>
@@ -60,65 +84,221 @@
                 </div>
             </div>
 
-            <!-- UI Preview Graphic Mockup Box (Interactive Container) -->
-            <div class="bg-white border border-[#A3A3CC]/50 rounded-2xl p-6 shadow-xl shadow-[#5C5C99]/10 flex flex-col gap-3">
-                <div class="bg-[#292966] text-white px-4 py-2.5 rounded-t-xl flex items-center space-x-2 text-xs font-medium">
-                    <div class="flex space-x-1.5">
-                        <div class="w-2.5 h-2.5 rounded-full bg-red-400"></div>
-                        <div class="w-2.5 h-2.5 rounded-full bg-yellow-400"></div>
-                        <div class="w-2.5 h-2.5 rounded-full bg-green-400"></div>
+            <!-- Right Interactive Slideshow Preview Box -->
+            <div id="previewWidget" class="lg:col-span-7 bg-white border border-[#A3A3CC]/50 rounded-2xl p-5 sm:p-6 shadow-xl shadow-[#5C5C99]/10 flex flex-col gap-3.5">
+                <!-- Window Top Bar + Slideshow Controls -->
+                <div class="bg-[#292966] text-white px-4 py-2.5 rounded-t-xl flex items-center justify-between text-xs font-medium">
+                    <div class="flex items-center space-x-2">
+                        <div class="flex space-x-1.5">
+                            <div class="w-2.5 h-2.5 rounded-full bg-red-400"></div>
+                            <div class="w-2.5 h-2.5 rounded-full bg-yellow-400"></div>
+                            <div class="w-2.5 h-2.5 rounded-full bg-green-400"></div>
+                        </div>
+                        <span class="pl-2 text-[#CCCCFF] font-semibold">LoveLace, Inc. ERP — Interactive Preview</span>
                     </div>
-                    <span class="pl-2 text-[#CCCCFF]">LoveLace, Inc. ERP Dashboard</span>
-                </div>
-                
-                <!-- Grid Modules Matrix -->
-                <div class="bg-[#CCCCFF]/20 p-4 border border-t-0 border-[#A3A3CC]/30 grid grid-cols-2 gap-3">
-                    <div class="module-card bg-white p-3.5 rounded-xl border border-[#A3A3CC]/40 shadow-xs cursor-pointer transition-all duration-300 transform hover:scale-105 active:scale-95 group" 
-                         data-title="Customer Management" 
-                         data-desc="Log comprehensive user files, tracking client communication history, sales pipelines, account interactions, and custom user profiles securely inside your server table.">
-                        <div class="text-lg mb-1 transition-transform group-hover:scale-110 duration-200">👥</div>
-                        <h4 class="font-bold text-xs text-[#292966]">Customers</h4>
-                        <p class="text-[10px] text-[#5C5C99]">Manage contacts & accounts</p>
-                    </div>
-                    
-                    <div class="module-card bg-white p-3.5 rounded-xl border border-[#A3A3CC]/40 shadow-xs cursor-pointer transition-all duration-300 transform hover:scale-105 active:scale-95 group"
-                         data-title="Products & Inventory" 
-                         data-desc="Track product stock values in real-time, generate system price records, handle warehouse allocation shifts, and configure administrative catalogs smoothly.">
-                        <div class="text-lg mb-1 transition-transform group-hover:scale-110 duration-200">📦</div>
-                        <h4 class="font-bold text-xs text-[#292966]">Products</h4>
-                        <p class="text-[10px] text-[#5C5C99]">Catalog & inventory</p>
-                    </div>
-                    
-                    <div class="module-card bg-white p-3.5 rounded-xl border border-[#A3A3CC]/40 shadow-xs cursor-pointer transition-all duration-300 transform hover:scale-105 active:scale-95 group"
-                         data-title="Human Resources & Onboarding" 
-                         data-desc="Onboard employee accounts, track profile role parameters, review pending validation listings, and coordinate staff payroll frameworks dynamically.">
-                        <div class="text-lg mb-1 transition-transform group-hover:scale-110 duration-200">👔</div>
-                        <h4 class="font-bold text-xs text-[#292966]">Human Resources</h4>
-                        <p class="text-[10px] text-slate-500">Employees & payroll</p>
-                    </div>
-                    
-                    <div class="module-card bg-white p-3.5 rounded-xl border border-[#A3A3CC]/40 shadow-xs cursor-pointer transition-all duration-300 transform hover:scale-105 active:scale-95 group"
-                         data-title="Sales Analysis Ledger" 
-                         data-desc="Evaluate historical transaction volumes, chart active revenue channels, process billing statements, and export custom sales analytics spreadsheets.">
-                        <div class="text-lg mb-1 transition-transform group-hover:scale-110 duration-200">📈</div>
-                        <h4 class="font-bold text-xs text-[#292966]">Sales</h4>
-                        <p class="text-[10px] text-[#5C5C99]">Orders & revenue</p>
+                    <div class="flex items-center gap-2">
+                        <span id="slideCounter" class="text-[10px] text-[#CCCCFF]/80 font-mono">1 / 6</span>
+                        <button id="toggleAutoplayBtn" type="button" title="Pause or resume slideshow" class="bg-white/15 hover:bg-white/25 text-white px-2 py-0.5 rounded text-[10px] font-semibold transition flex items-center gap-1">
+                            <span id="autoplayIcon">⏸</span>
+                            <span id="autoplayLabel">Auto</span>
+                        </button>
                     </div>
                 </div>
 
-                <!-- Shared Module Context Sub-panel Dashboard -->
-        <div id="displayDescriptionPanel" class="bg-[#292966]/5 border-l-4 border-[#5C5C99] p-4 rounded-r-xl transition-all duration-300 ease-in-out h-[210px]">
-                    <h5 id="displayTitle" class="font-bold text-xs text-[#292966] uppercase tracking-wider mb-1">Select a module</h5>
-                    <p id="displayBody" class="text-xs text-[#5C5C99] leading-relaxed">Hover or click on any of the core application modules above to preview detailed system insight explanations.</p>
-                    
-                    <!-- Dynamic Mock Table Container (Initially Hidden) -->
-                    <div id="mockTableContainer" class="hidden border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden mt-4 transition-all duration-300 shadow-sm max-w-full">
-                        
-                        <!-- 1. CUSTOMERS TABLE -->
-                        <div id="table-customers" class="hidden">
+                <!-- Animated Slide Progress Bar -->
+                <div class="w-full h-1 bg-[#CCCCFF]/30 -mt-3.5 overflow-hidden">
+                    <div id="slideProgressBar" class="h-full bg-[#5C5C99] progress-running"></div>
+                </div>
+
+                <!-- 6-Module Selector Pills / Cards -->
+                <div class="bg-[#CCCCFF]/20 p-3 rounded-xl border border-[#A3A3CC]/30 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                    <!-- Slide 0: Dashboard -->
+                    <div class="module-card is-active bg-[#CCCCFF]/15 p-2.5 rounded-xl border-2 border-[#292966] shadow-sm cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="0"
+                         data-key="dashboard"
+                         data-title="Executive Analytics Dashboard"
+                         data-desc="Monitor all-time sales revenue trends, active vs. pending order breakdowns, customer payment terms, and live KPI snapshots at a glance.">
+                        <div class="text-base mb-0.5">📊</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">Dashboard</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">Live KPIs &amp; charts</p>
+                    </div>
+
+                    <!-- Slide 1: Human Resources -->
+                    <div class="module-card bg-white p-2.5 rounded-xl border border-[#A3A3CC]/40 cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="1"
+                         data-key="hr"
+                         data-title="Human Resources & Workforce"
+                         data-desc="Manage employee records, department assignments, role-based access levels, onboarding approvals, and payroll readiness in one directory.">
+                        <div class="text-base mb-0.5">👔</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">HR &amp; Staff</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">Roster &amp; roles</p>
+                    </div>
+
+                    <!-- Slide 2: Customers -->
+                    <div class="module-card bg-white p-2.5 rounded-xl border border-[#A3A3CC]/40 cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="2"
+                         data-key="customers"
+                         data-title="Customer Directory & Terms"
+                         data-desc="Maintain structured client accounts, track active payment terms (30D, 45D, COD), and review account statuses across your customer base.">
+                        <div class="text-base mb-0.5">👥</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">Customers</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">Accounts &amp; terms</p>
+                    </div>
+
+                    <!-- Slide 3: Products -->
+                    <div class="module-card bg-white p-2.5 rounded-xl border border-[#A3A3CC]/40 cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="3"
+                         data-key="products"
+                         data-title="Products & Inventory Catalog"
+                         data-desc="Organize SKU catalogs, monitor real-time warehouse stock counts, categorize hardware and software items, and keep pricing synchronized.">
+                        <div class="text-base mb-0.5">📦</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">Products</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">SKUs &amp; stock</p>
+                    </div>
+
+                    <!-- Slide 4: Sales -->
+                    <div class="module-card bg-white p-2.5 rounded-xl border border-[#A3A3CC]/40 cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="4"
+                         data-key="sales"
+                         data-title="Sales Orders & Ledger"
+                         data-desc="Record new sales transactions, audit order statuses from pending to completed, and feed real-time revenue figures directly to the dashboard.">
+                        <div class="text-base mb-0.5">💼</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">Sales</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">Orders &amp; billing</p>
+                    </div>
+
+                    <!-- Slide 5: Reports & Analytics -->
+                    <div class="module-card bg-white p-2.5 rounded-xl border border-[#A3A3CC]/40 cursor-pointer transition-all duration-300 hover:scale-[1.03] group"
+                         data-index="5"
+                         data-key="reports"
+                         data-title="Reports & Analytics"
+                         data-desc="Generate filtered summaries across Top Customers, Product Master List, Top Products, Active/All Employees, Job History, and Top Sales.">
+                        <div class="text-base mb-0.5">📈</div>
+                        <h4 class="font-bold text-[11px] text-[#292966] leading-tight">Reports</h4>
+                        <p class="text-[9px] text-[#5C5C99] mt-0.5">Summaries &amp; exports</p>
+                    </div>
+                </div>
+
+                <!-- Dynamic Preview Stage -->
+                <div id="displayDescriptionPanel" class="bg-[#292966]/5 border-l-4 border-[#5C5C99] p-4 rounded-r-xl transition-all duration-300 min-h-[275px] flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <h5 id="displayTitle" class="font-bold text-xs text-[#292966] uppercase tracking-wider">Executive Analytics Dashboard</h5>
+                            <span class="text-[9px] uppercase tracking-wider font-semibold text-[#5C5C99] bg-white px-2 py-0.5 rounded border border-[#A3A3CC]/40">Sample Preview</span>
+                        </div>
+                        <p id="displayBody" class="text-xs text-[#5C5C99] leading-relaxed">Monitor all-time sales revenue trends, active vs. pending order breakdowns, customer payment terms, and live KPI snapshots at a glance.</p>
+                    </div>
+
+                    <!-- Dynamic Mock Views Container (Dummy Data Only) -->
+                    <div id="mockTableContainer" class="mt-3 transition-all duration-300 max-w-full">
+
+                        <!-- 0. DASHBOARD VISUAL PREVIEW (Dummy KPIs + Mini Revenue Trend + Status) -->
+                        <div id="view-dashboard" class="animate-preview space-y-2.5">
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="bg-white p-2.5 rounded-lg border border-[#A3A3CC]/40 shadow-2xs">
+                                    <div class="text-[9px] font-semibold text-slate-500">Sample Revenue</div>
+                                    <div class="text-xs sm:text-sm font-bold text-[#292966] mt-0.5">$482,950.00</div>
+                                    <span class="inline-block mt-0.5 text-[8px] font-semibold bg-emerald-50 text-emerald-700 px-1.5 py-0.2 rounded-full">+14.2% YoY</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-[#A3A3CC]/40 shadow-2xs">
+                                    <div class="text-[9px] font-semibold text-slate-500">Active Clients</div>
+                                    <div class="text-xs sm:text-sm font-bold text-[#292966] mt-0.5">128</div>
+                                    <span class="inline-block mt-0.5 text-[8px] font-semibold bg-[#CCCCFF]/40 text-[#292966] px-1.5 py-0.2 rounded-full">30D / 45D / COD</span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-[#A3A3CC]/40 shadow-2xs">
+                                    <div class="text-[9px] font-semibold text-slate-500">Active Workforce</div>
+                                    <div class="text-xs sm:text-sm font-bold text-[#292966] mt-0.5">42 Staff</div>
+                                    <span class="inline-block mt-0.5 text-[8px] font-semibold bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded-full">3 Depts</span>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <div class="sm:col-span-2 bg-white p-2.5 rounded-lg border border-[#A3A3CC]/40">
+                                    <div class="flex justify-between items-center mb-1">
+                                        <span class="text-[10px] font-bold text-[#292966]">Sales Revenue Progression</span>
+                                        <span class="text-[9px] text-[#5C5C99]">Q1 – Q4 Demo</span>
+                                    </div>
+                                    <svg viewBox="0 0 260 64" class="w-full h-14 overflow-visible">
+                                        <defs>
+                                            <linearGradient id="demoArea" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="0%" stop-color="#5C5C99" stop-opacity="0.28"/>
+                                                <stop offset="100%" stop-color="#5C5C99" stop-opacity="0.0"/>
+                                            </linearGradient>
+                                        </defs>
+                                        <path d="M10,50 Q65,42 95,28 T180,18 T250,8 L250,58 L10,58 Z" fill="url(#demoArea)"/>
+                                        <path d="M10,50 Q65,42 95,28 T180,18 T250,8" fill="none" stroke="#5C5C99" stroke-width="2.5" stroke-linecap="round"/>
+                                        <circle cx="10" cy="50" r="3" fill="#292966"/>
+                                        <circle cx="95" cy="28" r="3" fill="#292966"/>
+                                        <circle cx="180" cy="18" r="3" fill="#292966"/>
+                                        <circle cx="250" cy="8" r="3.5" fill="#10B981"/>
+                                    </svg>
+                                </div>
+
+                                <div class="bg-white p-2.5 rounded-lg border border-[#A3A3CC]/40 flex flex-col justify-between">
+                                    <span class="text-[10px] font-bold text-[#292966]">Order Status</span>
+                                    <div class="space-y-1.5 my-1">
+                                        <div>
+                                            <div class="flex justify-between text-[9px] text-slate-600"><span>Completed</span><span class="font-bold text-emerald-600">84%</span></div>
+                                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full w-[84%]"></div></div>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[9px] text-slate-600"><span>Pending</span><span class="font-bold text-amber-600">12%</span></div>
+                                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="bg-amber-400 h-full w-[12%]"></div></div>
+                                        </div>
+                                        <div>
+                                            <div class="flex justify-between text-[9px] text-slate-600"><span>Inactive</span><span class="font-bold text-rose-500">4%</span></div>
+                                            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="bg-rose-400 h-full w-[4%]"></div></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 1. HUMAN RESOURCES TABLE (Dummy Roster) -->
+                        <div id="view-hr" class="hidden animate-preview border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden shadow-2xs">
+                            <div class="bg-[#292966] text-white px-3 py-2 text-[10px] font-semibold flex justify-between items-center">
+                                <span>Human Resources — Employee Directory</span>
+                                <span class="text-[#CCCCFF] opacity-80">Sample Roster</span>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse text-[10px]">
+                                    <thead>
+                                        <tr class="bg-slate-100/80 text-[#292966] border-b border-[#A3A3CC]/30 font-bold">
+                                            <th class="p-2">EMP ID</th>
+                                            <th class="p-2">EMPLOYEE</th>
+                                            <th class="p-2">DEPARTMENT</th>
+                                            <th class="p-2">ROLE / STATUS</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="text-[#5C5C99] divide-y divide-[#A3A3CC]/10">
+                                        <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">EMP-101</td>
+                                            <td class="p-2 text-[#292966] font-medium">Clara Vance</td>
+                                            <td class="p-2">Operations</td>
+                                            <td class="p-2"><span class="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Ops Lead • Active</span></td>
+                                        </tr>
+                                        <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">EMP-104</td>
+                                            <td class="p-2 text-[#292966] font-medium">Marcus Sterling</td>
+                                            <td class="p-2">Sales &amp; Accounts</td>
+                                            <td class="p-2"><span class="text-[#292966] bg-[#CCCCFF]/35 px-1.5 py-0.5 rounded font-semibold text-[9px]">Account Exec • Active</span></td>
+                                        </tr>
+                                        <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">EMP-109</td>
+                                            <td class="p-2 text-[#292966] font-medium">Nadia Okafor</td>
+                                            <td class="p-2">Human Resources</td>
+                                            <td class="p-2"><span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">HR Specialist • Onboarding</span></td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 2. CUSTOMERS TABLE (Dummy Clients) -->
+                        <div id="view-customers" class="hidden animate-preview border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden shadow-2xs">
                             <div class="bg-[#292966] text-white px-3 py-2 text-[10px] font-semibold flex justify-between items-center">
                                 <span>Customer Directory Preview</span>
-                                <span class="text-[#CCCCFF] opacity-80">Active Records</span>
+                                <span class="text-[#CCCCFF] opacity-80">Sample Accounts</span>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-[10px]">
@@ -132,20 +312,20 @@
                                     </thead>
                                     <tbody class="text-[#5C5C99] divide-y divide-[#A3A3CC]/10">
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">C0001</td>
-                                            <td class="p-2 text-[#292966] font-medium">Globus Medical, Inc</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">DEMO-01</td>
+                                            <td class="p-2 text-[#292966] font-medium">Northstar Logistics Co.</td>
                                             <td class="p-2">30D</td>
                                             <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">C0002</td>
-                                            <td class="p-2 text-[#292966] font-medium">RF Industries, Inc</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">DEMO-02</td>
+                                            <td class="p-2 text-[#292966] font-medium">Vanguard Retail Group</td>
                                             <td class="p-2">45D</td>
                                             <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">C0003</td>
-                                            <td class="p-2 text-[#292966] font-medium">Trisha Macdowell</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">DEMO-03</td>
+                                            <td class="p-2 text-[#292966] font-medium">Bayside Supply Ltd.</td>
                                             <td class="p-2">COD</td>
                                             <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
                                         </tr>
@@ -154,11 +334,11 @@
                             </div>
                         </div>
 
-                        <!-- 2. PRODUCTS TABLE -->
-                        <div id="table-products" class="hidden">
+                        <!-- 3. PRODUCTS TABLE (Dummy SKUs) -->
+                        <div id="view-products" class="hidden animate-preview border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden shadow-2xs">
                             <div class="bg-[#292966] text-white px-3 py-2 text-[10px] font-semibold flex justify-between items-center">
-                                <span>Product Directory Preview</span>
-                                <span class="text-[#CCCCFF] opacity-80">Active Records</span>
+                                <span>Product Catalog Preview</span>
+                                <span class="text-[#CCCCFF] opacity-80">Sample Inventory</span>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-[10px]">
@@ -173,111 +353,132 @@
                                     </thead>
                                     <tbody class="text-[#5C5C99] divide-y divide-[#A3A3CC]/10">
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">P0001</td>
-                                            <td class="p-2 text-[#292966] font-medium">Apex Router X1</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SKU-101</td>
+                                            <td class="p-2 text-[#292966] font-medium">Enterprise Gateway Hub</td>
                                             <td class="p-2">Hardware</td>
-                                            <td class="p-2 font-mono text-[#292966]">142</td>
-                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
+                                            <td class="p-2 font-mono text-[#292966]">140</td>
+                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">In Stock</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">P0002</td>
-                                            <td class="p-2 text-[#292966] font-medium">Quantum Suite License</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SKU-102</td>
+                                            <td class="p-2 text-[#292966] font-medium">Cloud Seat Subscription</td>
                                             <td class="p-2">Software</td>
-                                            <td class="p-2 font-mono text-[#292966]">2,500</td>
+                                            <td class="p-2 font-mono text-[#292966]">1,200</td>
                                             <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">P0003</td>
-                                            <td class="p-2 text-[#292966] font-medium">Fiber Optic Cable 50m</td>
-                                            <td class="p-2">Network</td>
-                                            <td class="p-2 font-mono text-[#292966]">89</td>
-                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Active</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SKU-103</td>
+                                            <td class="p-2 text-[#292966] font-medium">Barcode Scanner Pro</td>
+                                            <td class="p-2">Peripherals</td>
+                                            <td class="p-2 font-mono text-[#292966]">64</td>
+                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">In Stock</span></td>
                                         </tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
 
-                                                <!-- 3. HUMAN RESOURCES TABLE -->
-                        <div id="table-hr" class="hidden">
+                        <!-- 4. SALES TABLE (Dummy Orders) -->
+                        <div id="view-sales" class="hidden animate-preview border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden shadow-2xs">
                             <div class="bg-[#292966] text-white px-3 py-2 text-[10px] font-semibold flex justify-between items-center">
-                                <span>Employee Registry Ledger</span>
-                                <span class="text-[#CCCCFF] opacity-80">Roster Overview</span>
+                                <span>Recent Sales Transactions</span>
+                                <span class="text-[#CCCCFF] opacity-80">Sample Ledger</span>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-[10px]">
                                     <thead>
                                         <tr class="bg-slate-100/80 text-[#292966] border-b border-[#A3A3CC]/30 font-bold">
-                                            <th class="p-2">EMP ID</th>
-                                            <th class="p-2">FULL NAME</th>
-                                            <th class="p-2">DEPARTMENT</th>
-                                            <th class="p-2">ROLE/LEVEL</th>
+                                            <th class="p-2">TRANS NO</th>
+                                            <th class="p-2">CLIENT</th>
+                                            <th class="p-2">AMOUNT</th>
+                                            <th class="p-2">STATUS</th>
                                         </tr>
                                     </thead>
                                     <tbody class="text-[#5C5C99] divide-y divide-[#A3A3CC]/10">
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">E1084</td>
-                                            <td class="p-2 text-[#292966] font-medium">Sarah Jenkins</td>
-                                            <td class="p-2">Engineering</td>
-                                            <td class="p-2"><span class="text-[#292966] bg-[#CCCCFF]/30 px-1.5 py-0.5 rounded font-medium text-[9px]">Senior Staff Dev</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SAMPLE-01</td>
+                                            <td class="p-2 text-[#292966] font-medium">Northstar Logistics Co.</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$12,400.00</td>
+                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Completed</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">E1102</td>
-                                            <td class="p-2 text-[#292966] font-medium">Michael Chang</td>
-                                            <td class="p-2">Operations</td>
-                                            <td class="p-2"><span class="text-[#292966] bg-[#CCCCFF]/30 px-1.5 py-0.5 rounded font-medium text-[9px]">Global Logistics Mgr</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SAMPLE-02</td>
+                                            <td class="p-2 text-[#292966] font-medium">Vanguard Retail Group</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$4,850.00</td>
+                                            <td class="p-2"><span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Pending</span></td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">E1259</td>
-                                            <td class="p-2 text-[#292966] font-medium">Elena Rostova</td>
-                                            <td class="p-2">Finance</td>
-                                            <td class="p-2"><span class="text-[#292966] bg-[#CCCCFF]/30 px-1.5 py-0.5 rounded font-medium text-[9px]">Lead Controller</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">SAMPLE-03</td>
+                                            <td class="p-2 text-[#292966] font-medium">Bayside Supply Ltd.</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$1,920.00</td>
+                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Completed</span></td>
                                         </tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
 
-                        <!-- 4. SALES TABLE -->
-                        <div id="table-sales" class="hidden">
+                        <!-- 5. REPORTS & ANALYTICS PREVIEW (Dummy Report Chips + Sample Table) -->
+                        <div id="view-reports" class="hidden animate-preview border border-[#A3A3CC]/30 rounded-lg bg-white overflow-hidden shadow-2xs">
                             <div class="bg-[#292966] text-white px-3 py-2 text-[10px] font-semibold flex justify-between items-center">
-                                <span>Recent Orders Transactions</span>
-                                <span class="text-[#CCCCFF] opacity-80">Live Channels</span>
+                                <span>Reports &amp; Analytics — Top Sales Summary</span>
+                                <span class="text-[#CCCCFF] opacity-80">Sample Report</span>
+                            </div>
+                            <div class="px-3 py-1.5 bg-[#CCCCFF]/15 border-b border-[#A3A3CC]/25 flex flex-wrap gap-1 text-[8px] font-semibold text-[#292966]">
+                                <span class="bg-white border border-[#A3A3CC]/40 px-1.5 py-0.5 rounded">Top Customers</span>
+                                <span class="bg-white border border-[#A3A3CC]/40 px-1.5 py-0.5 rounded">Product Master List</span>
+                                <span class="bg-white border border-[#A3A3CC]/40 px-1.5 py-0.5 rounded">Top Products</span>
+                                <span class="bg-white border border-[#A3A3CC]/40 px-1.5 py-0.5 rounded">Active Employees</span>
+                                <span class="bg-white border border-[#A3A3CC]/40 px-1.5 py-0.5 rounded">Job History</span>
+                                <span class="bg-[#292966] text-white px-1.5 py-0.5 rounded">Top Sales</span>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left border-collapse text-[10px]">
                                     <thead>
                                         <tr class="bg-slate-100/80 text-[#292966] border-b border-[#A3A3CC]/30 font-bold">
-                                            <th class="p-2">ORDER REF</th>
-                                            <th class="p-2">CHANNEL/CLIENT</th>
-                                            <th class="p-2">TOTAL VALUE</th>
-                                            <th class="p-2">BILLING</th>
+                                            <th class="p-2">TRANS NO</th>
+                                            <th class="p-2">CUSTOMER</th>
+                                            <th class="p-2">EMPLOYEE</th>
+                                            <th class="p-2">AMOUNT</th>
                                         </tr>
                                     </thead>
                                     <tbody class="text-[#5C5C99] divide-y divide-[#A3A3CC]/10">
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">#TX-9402</td>
-                                            <td class="p-2 text-[#292966] font-medium">Globus Medical, Inc</td>
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">$14,250.00</td>
-                                            <td class="p-2"><span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Pending Net30</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">RPT-001</td>
+                                            <td class="p-2 text-[#292966] font-medium">Northstar Logistics Co.</td>
+                                            <td class="p-2">Clara Vance</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$48,250.00</td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">#TX-9403</td>
-                                            <td class="p-2 text-[#292966] font-medium">B2C Web Retail Portal</td>
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">$389.50</td>
-                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Settled CC</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">RPT-002</td>
+                                            <td class="p-2 text-[#292966] font-medium">Vanguard Retail Group</td>
+                                            <td class="p-2">Marcus Sterling</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$31,900.00</td>
                                         </tr>
                                         <tr class="hover:bg-[#CCCCFF]/10 transition-colors">
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">#TX-9404</td>
-                                            <td class="p-2 text-[#292966] font-medium">RF Industries, Inc</td>
-                                            <td class="p-2 font-mono text-[#292966] font-semibold">$8,900.00</td>
-                                            <td class="p-2"><span class="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold text-[9px]">Settled ACH</span></td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">RPT-003</td>
+                                            <td class="p-2 text-[#292966] font-medium">Bayside Supply Ltd.</td>
+                                            <td class="p-2">Nadia Okafor</td>
+                                            <td class="p-2 font-mono text-[#292966] font-semibold">$19,440.00</td>
                                         </tr>
                                     </tbody>
                                 </table>
                             </div>
                         </div>
 
+                    </div>
+
+                    <!-- Slide Navigation Dots -->
+                    <div class="flex items-center justify-between pt-3 mt-2 border-t border-[#A3A3CC]/25">
+                        <span id="slideshowStatusHint" class="text-[10px] text-[#5C5C99]">Auto-advancing slides • Hover or click any card to inspect</span>
+                        <div class="flex items-center gap-1.5" id="slideDots">
+                            <button type="button" data-dot="0" aria-label="Slide 1" class="slide-dot w-5 h-1.5 rounded-full bg-[#292966] transition-all"></button>
+                            <button type="button" data-dot="1" aria-label="Slide 2" class="slide-dot w-1.5 h-1.5 rounded-full bg-[#A3A3CC] transition-all"></button>
+                            <button type="button" data-dot="2" aria-label="Slide 3" class="slide-dot w-1.5 h-1.5 rounded-full bg-[#A3A3CC] transition-all"></button>
+                            <button type="button" data-dot="3" aria-label="Slide 4" class="slide-dot w-1.5 h-1.5 rounded-full bg-[#A3A3CC] transition-all"></button>
+                            <button type="button" data-dot="4" aria-label="Slide 5" class="slide-dot w-1.5 h-1.5 rounded-full bg-[#A3A3CC] transition-all"></button>
+                            <button type="button" data-dot="5" aria-label="Slide 6" class="slide-dot w-1.5 h-1.5 rounded-full bg-[#A3A3CC] transition-all"></button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -286,7 +487,7 @@
         <!-- Subheader strip -->
         <section class="border-t border-[#A3A3CC]/30 py-12 text-center bg-white/60">
             <h3 class="text-sm font-bold uppercase tracking-widest text-[#5C5C99] mb-2">Everything you need to grow</h3>
-            <p class="text-[#292966] text-sm font-medium">Four core modules. Three user roles. One unified system.</p>
+            <p class="text-[#292966] text-sm font-medium">Real-time analytics, HR, customers, products, sales, and reports in one unified system.</p>
         </section>
     </main>
 
@@ -295,92 +496,162 @@
         <p>&copy; 2026 LoveLace, Inc. ERP. All rights reserved. Secure Supabase Backed Workspace.</p>
     </footer>
 
-    <!-- Interactivity Controller Logic JavaScript Handler -->
+    <!-- Automatic Slideshow & Interactive Module Controller -->
     <script>
-        const cards = document.querySelectorAll('.module-card');
+        const cards = Array.from(document.querySelectorAll('.module-card'));
+        const dots = Array.from(document.querySelectorAll('.slide-dot'));
         const displayTitle = document.getElementById('displayTitle');
         const displayBody = document.getElementById('displayBody');
-        const displayPanel = document.getElementById('displayDescriptionPanel');
-        const mockTableContainer = document.getElementById('mockTableContainer');
+        const slideCounter = document.getElementById('slideCounter');
+        const progressBar = document.getElementById('slideProgressBar');
+        const toggleBtn = document.getElementById('toggleAutoplayBtn');
+        const autoplayIcon = document.getElementById('autoplayIcon');
+        const autoplayLabel = document.getElementById('autoplayLabel');
+        const statusHint = document.getElementById('slideshowStatusHint');
+        const previewWidget = document.getElementById('previewWidget');
 
-        // Target individual container wrappers
-        const tables = {
-            "Customer Management": document.getElementById('table-customers'),
-            "Products & Inventory": document.getElementById('table-products'),
-            "Human Resources & Onboarding": document.getElementById('table-hr'),
-            "Sales Analysis Ledger": document.getElementById('table-sales')
+        const views = {
+            dashboard: document.getElementById('view-dashboard'),
+            hr: document.getElementById('view-hr'),
+            customers: document.getElementById('view-customers'),
+            products: document.getElementById('view-products'),
+            sales: document.getElementById('view-sales'),
+            reports: document.getElementById('view-reports')
         };
 
-        // Initial default placeholder state configurations
-        const defaultTitle = "Select a module";
-        const defaultBody = "Hover or click on any of the core application modules above to preview detailed system insight explanations.";
+        let currentIndex = 0;
+        let isAutoPlaying = true;
+        let isHovering = false;
+        let slideTimer = null;
+        const SLIDE_INTERVAL_MS = 4500;
 
-        function updateTableVisibility(title) {
-            // Reset everything first
-            mockTableContainer.classList.add('hidden');
-            Object.values(tables).forEach(table => {
-                if (table) table.classList.add('hidden');
-            });
-
-            // Target mapping key configurations dynamically
-            if (title && tables[title]) {
-                mockTableContainer.classList.remove('hidden');
-                tables[title].classList.remove('hidden');
+        function resetProgressAnimation() {
+            progressBar.classList.remove('progress-running');
+            void progressBar.offsetWidth;
+            if (isAutoPlaying && !isHovering) {
+                progressBar.classList.add('progress-running');
             }
         }
 
-        cards.forEach(card => {
-                            // 1. Mouse Enter Actions (Hover Effect)
-            card.addEventListener('mouseenter', () => {
-                const title = card.getAttribute('data-title');
-                displayTitle.textContent = title;
-                displayBody.textContent = card.getAttribute('data-desc');
-                card.classList.add('border-[#5C5C99]', 'bg-[#CCCCFF]/5'); // Modified line
-                updateTableVisibility(title);
-            });
+        function activateSlide(index) {
+            currentIndex = (index + cards.length) % cards.length;
+            const activeCard = cards[currentIndex];
+            const key = activeCard.getAttribute('data-key');
 
-
-
-                                  // 2. Mouse Leave Actions (Restore State if none locked)
-            card.addEventListener('mouseleave', () => {
-                const currentSelected = document.querySelector('.module-card.is-active');
-                if (currentSelected) {
-                    const activeTitle = currentSelected.getAttribute('data-title');
-                    displayTitle.textContent = activeTitle;
-                    displayBody.textContent = currentSelected.getAttribute('data-desc');
-                    updateTableVisibility(activeTitle);
+            cards.forEach((c, idx) => {
+                if (idx === currentIndex) {
+                    c.classList.add('is-active', 'border-2', 'border-[#292966]', 'bg-[#CCCCFF]/15', 'shadow-sm');
+                    c.classList.remove('bg-white', 'border', 'border-[#A3A3CC]/40');
                 } else {
-                    displayTitle.textContent = defaultTitle;
-                    displayBody.textContent = defaultBody;
-                    updateTableVisibility(null);
-                }
-                
-                if (!card.classList.contains('is-active')) {
-                    card.classList.remove('border-[#5C5C99]', 'bg-[#CCCCFF]/5'); // Modified line
+                    c.classList.remove('is-active', 'border-2', 'border-[#292966]', 'bg-[#CCCCFF]/15', 'shadow-sm');
+                    c.classList.add('bg-white', 'border', 'border-[#A3A3CC]/40');
                 }
             });
 
-            // 3. Click Actions (Persistent Selection Lock)
-            card.addEventListener('click', () => {
-                // Clear active layouts on competing objects
-                cards.forEach(c => {
-                    c.classList.remove('is-active', 'border-[#292966]', 'bg-[#CCCCFF]/10', 'shadow-md');
-                    c.classList.add('bg-white', 'border-[#A3A3CC]/40');
-                });
+            dots.forEach((d, idx) => {
+                if (idx === currentIndex) {
+                    d.classList.remove('w-1.5', 'bg-[#A3A3CC]');
+                    d.classList.add('w-5', 'bg-[#292966]');
+                } else {
+                    d.classList.remove('w-5', 'bg-[#292966]');
+                    d.classList.add('w-1.5', 'bg-[#A3A3CC]');
+                }
+            });
 
-                // Lock settings into selected component target
-                card.classList.add('is-active', 'border-[#292966]', 'bg-[#CCCCFF]/10');
-                card.classList.remove('bg-white', 'border-[#A3A3CC]/40');
-                
-                const lockedTitle = card.getAttribute('data-title');
-                displayTitle.textContent = lockedTitle;
-                displayBody.textContent = card.getAttribute('data-desc');
-                updateTableVisibility(lockedTitle);
+            displayTitle.textContent = activeCard.getAttribute('data-title');
+            displayBody.textContent = activeCard.getAttribute('data-desc');
+            slideCounter.textContent = `${currentIndex + 1} / ${cards.length}`;
+
+            Object.entries(views).forEach(([viewKey, el]) => {
+                if (!el) return;
+                if (viewKey === key) {
+                    el.classList.remove('hidden');
+                    el.classList.remove('animate-preview');
+                    void el.offsetWidth;
+                    el.classList.add('animate-preview');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            resetProgressAnimation();
+        }
+
+        function startSlideshow() {
+            stopSlideshow();
+            if (!isAutoPlaying || isHovering) return;
+            resetProgressAnimation();
+            slideTimer = setInterval(() => {
+                activateSlide(currentIndex + 1);
+            }, SLIDE_INTERVAL_MS);
+        }
+
+        function stopSlideshow() {
+            if (slideTimer) {
+                clearInterval(slideTimer);
+                slideTimer = null;
+            }
+            progressBar.classList.remove('progress-running');
+        }
+
+        function updateControlUI() {
+            if (isAutoPlaying) {
+                autoplayIcon.textContent = '⏸';
+                autoplayLabel.textContent = 'Auto';
+                statusHint.textContent = isHovering
+                    ? 'Paused while inspecting • Move cursor away to resume'
+                    : 'Auto-advancing slides • Hover or click any card to inspect';
+            } else {
+                autoplayIcon.textContent = '▶';
+                autoplayLabel.textContent = 'Paused';
+                statusHint.textContent = 'Slideshow paused • Click "Paused" to resume auto-play';
+            }
+        }
+
+        toggleBtn.addEventListener('click', () => {
+            isAutoPlaying = !isAutoPlaying;
+            updateControlUI();
+            if (isAutoPlaying && !isHovering) {
+                startSlideshow();
+            } else {
+                stopSlideshow();
+            }
+        });
+
+        previewWidget.addEventListener('mouseenter', () => {
+            isHovering = true;
+            stopSlideshow();
+            updateControlUI();
+        });
+
+        previewWidget.addEventListener('mouseleave', () => {
+            isHovering = false;
+            updateControlUI();
+            if (isAutoPlaying) {
+                startSlideshow();
+            }
+        });
+
+        cards.forEach((card, idx) => {
+            card.addEventListener('mouseenter', () => {
+                activateSlide(idx);
+            });
+            card.addEventListener('click', () => {
+                activateSlide(idx);
             });
         });
+
+        dots.forEach((dot, idx) => {
+            dot.addEventListener('click', () => {
+                activateSlide(idx);
+            });
+        });
+
+        activateSlide(0);
+        startSlideshow();
     </script>
-  <script src="/js/permissions.js"></script>
-  <script src="/js/layout.js"></script>
+    <script src="/js/permissions.js"></script>
+    <script src="/js/layout.js"></script>
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
