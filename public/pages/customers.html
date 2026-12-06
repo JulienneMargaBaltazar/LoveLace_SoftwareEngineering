@@ -177,7 +177,7 @@
             <li class="nav-item"><a href="/sales">💼 Sales</a></li>
             <li class="nav-item" data-module="reports"><a href="/reports">📈 Reports</a></li>
             <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
-            <li class="nav-item"><a href="settings.html">🔧 System Settings</a></li>
+            <li class="nav-item" data-role="superadmin"><a href="/audit-logs">🛡️ Audit Logs</a></li>
 
             <!-- LOGOUT CONTAINER MATCHING USER DASHBOARD REDIRECT -->
             <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
@@ -487,10 +487,6 @@
             currentUserId = sessionData?.userId || sessionData?.user_id || sessionData?.id;
             currentUserRoleId = Number(sessionData?.roleId || sessionData?.role_id || 3);
 
-            if (currentUserRoleId === 3) {
-                const tabs = document.getElementById('statusFilterTabs');
-                if (tabs) tabs.classList.add('hidden');
-            }
 
             const firstName = sessionData?.firstName || sessionData?.first_name || '';
             const lastName = sessionData?.lastName || sessionData?.last_name || '';
@@ -528,12 +524,6 @@
                 return;
             }
 
-            if (response.status === 403) {
-                document.getElementById('directoryWorkspace').classList.add('hidden');
-                document.getElementById('statusFilterTabs').classList.add('hidden');
-                document.getElementById('forbiddenBanner').classList.remove('hidden');
-                return;
-            }
 
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || 'Failed to load customer records.');

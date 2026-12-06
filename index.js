@@ -105,7 +105,9 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
       return res.status(500).json({ error: 'Unable to load user rights.' });
     });
 });
-
+app.get('/audit-logs', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'pages', 'audit-logs.html'));
+});
 // 7. Database Connection Test & Server Startup (Local/Codespaces only; Vercel imports `app`)
 async function testConnection() {
   console.log('🔄 Pinging Supabase database instance...');
