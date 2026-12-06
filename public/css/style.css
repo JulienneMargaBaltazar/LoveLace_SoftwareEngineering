@@ -361,8 +361,8 @@ body.admin-layout {
 .stat-icon-wrapper.teal { background: #CCFBF1; }
 .stat-icon-wrapper.purple { background: #EDE9FE; }
 
-.stat-meta { 
-    flex: 1 !important; 
+.stat-meta {
+    flex: 1 !important;
 }
 
 .stat-card .stat-header {
@@ -418,7 +418,7 @@ body.admin-layout {
 }
 
 .action-btn-card {
-    background: #F8FAFC !important; 
+    background: #F8FAFC !important;
     border: 1px solid #A3A3CC !important;
     border-radius: 12px !important;
     padding: 1rem !important;
@@ -455,7 +455,7 @@ body.admin-layout {
 .action-label span { color: #5C5C99; font-size: 0.75rem; }
 
 /* ==========================================================================
-   FIGMA LAYOUT CARD WRAPPER & COMPACT DATA TABLE 
+   FIGMA LAYOUT CARD WRAPPER & COMPACT DATA TABLE
    ========================================================================== */
 
 /* This container acts as the solid white frame panel card surrounding the table grid */
@@ -497,7 +497,6 @@ body.admin-layout {
     font-size: 0.875rem !important;
     background-color: #FFFFFF !important; /* Locks background fields to pure white */
 }
-
 
 /* ==========================================================================
    5. ADMIN LAYOUT BUTTON, TOOLBAR & MODAL SPACING NORMALIZATION
@@ -552,7 +551,6 @@ body.admin-layout {
     white-space: nowrap;
 }
 
-
 /* Collapse empty error containers and prevent double flex + space-y gaps */
 .dashboard-container > * {
     margin-top: 0 !important;
@@ -560,10 +558,7 @@ body.admin-layout {
 #errorContainer:empty {
     display: none !important;
 }
-/* Keep sticky header below modal backdrop while above page content */
-.admin-layout .top-header {
-    z-index: 1000 !important;
-}
+
 /* Keep sticky header below modal backdrop while above page content */
 .admin-layout .top-header {
     z-index: 1000 !important;
@@ -588,14 +583,248 @@ body.admin-layout {
     height: auto !important;
     pointer-events: auto !important;
 }
+
 /* Clean modal backdrop above sticky header across all pages */
 [id$="Modal"].fixed,
 [id$="Modal"].fixed.inset-0,
 .modal-backdrop,
 .modal-overlay {
-  position: fixed !important;
-  inset: 0 !important;
-  z-index: 9999 !important;
-  background-color: rgba(15, 23, 42, 0.35) !important;
-  backdrop-filter: blur(2px);
- }
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 9999 !important;
+    background-color: rgba(15, 23, 42, 0.35) !important;
+    backdrop-filter: blur(2px);
+}
+
+/* ==========================================================================
+   6. MOBILE SIDEBAR TOGGLE & OVERFLOW FIX (<= 768px)
+   ========================================================================== */
+.mobile-sidebar-btn {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    body.admin-layout {
+        height: auto !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+    }
+
+    body.admin-layout .main-content {
+        width: 100% !important;
+        min-width: 0 !important;
+        overflow-x: hidden !important;
+    }
+
+    body.admin-layout header.top-header {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+        padding: 0.75rem 1rem !important;
+        margin: 0.5rem !important;
+    }
+
+    body.admin-layout .filter-tabs {
+        flex-wrap: wrap !important;
+        gap: 0.75rem !important;
+        max-width: 100% !important;
+    }
+
+    body.admin-layout .dashboard-container {
+        padding: 0.5rem !important;
+        gap: 0.75rem !important;
+    }
+
+    body.admin-layout .canva-main-tile {
+        padding: 0.75rem !important;
+        border-radius: 12px !important;
+        gap: 0.75rem !important;
+        min-width: 0 !important;
+    }
+
+    body.admin-layout #directoryWorkspace > div:first-child,
+    body.admin-layout #directoryWorkspace > div:first-child > div {
+        flex-wrap: wrap !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    body.admin-layout #searchInput {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+}
+
+/* ==========================================================================
+   MOBILE SIDEBAR TOGGLE & UN-COMPRESSED RESPONSIVE FIX (<= 768px)
+   ========================================================================== */
+.mobile-sidebar-btn {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    html,
+    body,
+    body.admin-layout {
+        width: 100% !important;
+        max-width: 100vw !important;
+        height: auto !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        display: block !important;
+    }
+
+    body.admin-layout .main-content,
+    body.admin-layout .dashboard-container,
+    body.admin-layout .canva-main-tile,
+    body.admin-layout #directoryWorkspace {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        height: auto !important;
+        margin: 0 !important;
+        overflow-x: hidden !important;
+    }
+
+    body.admin-layout header.top-header {
+        position: static !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0.75rem 1rem !important;
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+
+    body.admin-layout header.top-header > div {
+        min-width: 0 !important;
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+
+    body.admin-layout .filter-tabs {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        max-width: 100% !important;
+        gap: 1rem !important;
+        padding-bottom: 0.25rem;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body.admin-layout .filter-tabs .tab-btn {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    body.admin-layout .dashboard-container {
+        padding: 0.5rem !important;
+        gap: 0.65rem !important;
+    }
+
+    body.admin-layout .canva-main-tile {
+        padding: 0.75rem !important;
+        border-radius: 12px !important;
+        gap: 0.75rem !important;
+    }
+
+    body.admin-layout .welcome-banner-compact {
+        padding: 0.75rem 0.85rem !important;
+        border-radius: 12px !important;
+        gap: 0.5rem !important;
+    }
+
+    body.admin-layout .welcome-banner-compact h1 {
+        font-size: 1.15rem !important;
+    }
+
+    body.admin-layout .quick-pill-btn {
+        padding: 0.35rem 0.6rem !important;
+        font-size: 0.75rem !important;
+    }
+
+    body.admin-layout .stats-grid,
+    body.admin-layout .charts-grid,
+    body.admin-layout .charts-bottom-grid,
+    body.admin-layout .actions-grid {
+        grid-template-columns: 1fr !important;
+        gap: 0.5rem !important;
+    }
+
+    body.admin-layout .stat-card,
+    body.admin-layout .chart-card,
+    body.admin-layout .quick-actions-section,
+    body.admin-layout .table-container-panel {
+        padding: 0.65rem 0.75rem !important;
+        border-radius: 12px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    body.admin-layout .stat-value > span:first-child,
+    body.admin-layout .stat-card .stat-value {
+        font-size: 1.1rem !important;
+    }
+
+    body.admin-layout .chart-canvas-wrap {
+        height: 175px !important;
+    }
+
+    body.admin-layout .chart-canvas-wrap > div {
+        height: 165px !important;
+    }
+
+    body.admin-layout #directoryWorkspace > div:first-child,
+    body.admin-layout #directoryWorkspace > div:first-child > div {
+        flex-wrap: wrap !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    body.admin-layout #searchInput {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    body.admin-layout .table-footer-pagination {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+        padding: 0.65rem 0.75rem !important;
+    }
+
+    body.admin-layout .sidebar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        height: 100vh !important;
+        z-index: 2500 !important;
+        transform: translateX(-100%) !important;
+        transition: transform 0.2s ease !important;
+    }
+
+    body.admin-layout .sidebar.sidebar-open {
+        transform: translateX(0) !important;
+    }
+
+    .mobile-sidebar-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        position: fixed !important;
+        bottom: 1rem !important;
+        left: 1rem !important;
+        width: 2.5rem !important;
+        height: 2.5rem !important;
+        border-radius: 9999px !important;
+        background: #292966 !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        box-shadow: 0 4px 12px rgba(41, 41, 102, 0.25) !important;
+        z-index: 2600 !important;
+        cursor: pointer;
+    }
+}
