@@ -503,6 +503,28 @@
         let statusChartInstance = null;
         let paytermChartInstance = null;
         let cachedSalesData = [];
+        function classifySaleStatus(s) {
+            const st = String(s.status || '').trim().toLowerCase();
+            const isInactive =
+                Boolean(s.is_deleted) ||
+                st.includes('void') ||
+                st.includes('archiv') ||
+                st === 'deleted' ||
+                st === 'inactive' ||
+                st === 'cancelled';
+
+            if (isInactive) return 'inactive';
+            if (st === 'pending' || st === 'unpaid' || st === 'partially paid') return 'pending';
+            return 'active';
+        }
+
+        function getSaleStatusCounts(sales) {
+            return sales.reduce((acc, s) => {
+                const bucket = classifySaleStatus(s);
+                acc[bucket] += 1;
+                return acc;
+            }, { active: 0, pending: 0, inactive: 0 });
+        }
 
         const ROLE_LABELS = { 1: 'Superadmin', 2: 'Admin', 3: 'User' };
 
@@ -590,10 +612,8 @@
             const totalCustomers = customersRes.totalCount;
             const totalProducts = productsRes.totalCount;
             const activeCustomers = customers.filter(c => !(c.is_blocked || c.status === 'blocked')).length;
-            const pendingOrInactive = sales.filter(s => {
-                const st = String(s.status || '').toLowerCase();
-                return st === 'pending' || st === 'inactive' || st === 'cancelled';
-            }).length;
+            const statusCounts = getSaleStatusCounts(sales);
+            const pendingOrInactive = statusCounts.pending + statusCounts.inactive;
 
             document.getElementById('kpiRevenue').innerText = '$' + totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             document.getElementById('kpiSalesCount').innerText = `${sales.length} sales`;
@@ -698,25 +718,7 @@
         }
 
         function renderStatusDonutChart(sales) {
-            let active = 0, pending = 0, inactive = 0;
-            sales.forEach(s => {
-        const st = String(s.status || '').trim().toLowerCase();
-        const isDeleted =
-            Boolean(s.is_deleted) ||
-            st.includes('void') ||
-            st.includes('archiv') ||
-            st === 'deleted' ||
-            st === 'inactive' ||
-            st === 'cancelled';
-
-        if (isDeleted) {
-            inactive++;
-        } else if (st === 'pending' || st === 'unpaid' || st === 'partially paid') {
-            pending++;
-        } else {
-            active++;
-        }
-    });
+            const { active, pending, inactive } = getSaleStatusCounts(sales);
             if (statusChartInstance) statusChartInstance.destroy();
             statusChartInstance = new Chart(document.getElementById('statusDonutChart'), {
                 type: 'doughnut',
