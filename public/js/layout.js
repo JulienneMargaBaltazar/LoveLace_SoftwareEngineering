@@ -1,4 +1,53 @@
+function initMobileDrawer() {
+  if (document.getElementById('mobile-drawer-backdrop')) return;
+
+  const sidebar = document.querySelector('body.admin-layout .sidebar');
+  if (!sidebar) return;
+
+  const topbar = document.createElement('div');
+  topbar.id = 'mobile-topbar';
+  topbar.className = 'mobile-topbar';
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.id = 'mobile-drawer-toggle';
+  toggleBtn.className = 'mobile-drawer-toggle';
+  toggleBtn.setAttribute('aria-label', 'Toggle navigation');
+  toggleBtn.textContent = '☰';
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'mobile-drawer-backdrop';
+  backdrop.className = 'mobile-drawer-backdrop';
+
+  topbar.appendChild(toggleBtn);
+  document.body.prepend(topbar);
+  document.body.appendChild(backdrop);
+
+  function setDrawerState(open) {
+    sidebar.classList.toggle('drawer-open', open);
+    backdrop.classList.toggle('active', open);
+  }
+
+  toggleBtn.addEventListener('click', () => {
+    setDrawerState(!sidebar.classList.contains('drawer-open'));
+  });
+
+  backdrop.addEventListener('click', () => setDrawerState(false));
+
+  sidebar.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => setDrawerState(false));
+  });
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 768) {
+      setDrawerState(false);
+    }
+  });
+}
+
 function applyLayoutAndPermissions() {
+  initMobileDrawer();
+
   const user = window.CURRENT_USER;
   if (!user || !user.id) return;
 
@@ -41,6 +90,12 @@ function applyLayoutAndPermissions() {
       window.logoutUser();
     });
   });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initMobileDrawer);
+} else {
+  initMobileDrawer();
 }
 
 document.addEventListener('userLoaded', applyLayoutAndPermissions);
