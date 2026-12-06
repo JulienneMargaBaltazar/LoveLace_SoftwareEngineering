@@ -96,6 +96,8 @@ router.get('/my-rights', requireAuth, async (req, res) => {
         if (roleId === 1 || roleId === 2) {
             return res.status(200).json({
                 isAdmin: true,
+                isSuperadmin: roleId === 1,
+                roleId,
                 today: TODAY_ISO(),
                 timezone: ERP_TIMEZONE,
                 rights: []
@@ -113,6 +115,8 @@ router.get('/my-rights', requireAuth, async (req, res) => {
 
         return res.status(200).json({
             isAdmin: false,
+            isSuperadmin: false,
+            roleId,
             today: TODAY_ISO(),
             timezone: ERP_TIMEZONE,
             rights: data || []
@@ -484,6 +488,171 @@ router.patch('/users/:userId/role', requireSuperadmin, async (req, res) => {
     } catch (err) {
         console.error('Error updating user role:', err.message);
         res.status(500).json({ error: 'Internal server error while updating user role.' });
+    }
+});
+
+const ALLOWED_AUDIT_ACTIONS = new Set(['INSERT', 'UPDATE', 'DELETE']);
+const MAX_AUDIT_PAGE_SIZE = 100;
+const DEFAULT_AUDIT_PAGE_SIZE = 25;
+
+function extractAuditRecordId(newData, oldData) {
+    const src = (newData && typeof newData === 'object' ? newData : null)
+        || (oldData && typeof oldData === 'object' ? oldData : null);
+    if (!src) return '—';
+
+    const candidateKeys = [
+        'transno', 'custno', 'prodcode', 'empno',
+        'jobcode', 'deptcode', 'user_id', 'payment_id', 'id'
+    ];
+    for (const key of candidateKeys) {
+        if (src[key] !== undefined && src[key] !== null && String(src[key]).trim() !== '') {
+            return String(src[key]);
+        }
+    }
+    return '—';
+}
+
+router.get('/audit-logs', requireSuperadmin, async (req, res) => {
+    try {
+        const rawTable = typeof req.query.table === 'string' ? req.query.table.trim() : '';
+        const rawActor = typeof req.query.actor === 'string' ? req.query.actor.trim() : '';
+        const rawAction = typeof req.query.action === 'string' ? req.query.action.trim().toUpperCase() : '';
+        const startDate = typeof req.query.startDate === 'string' ? req.query.startDate.trim() : '';
+        const endDate = typeof req.query.endDate === 'string' ? req.query.endDate.trim() : '';
+
+        const parsedPage = Number.parseInt(req.query.page, 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+        const parsedPageSize = Number.parseInt(req.query.pageSize, 10);
+        const pageSize = Number.isFinite(parsedPageSize) && parsedPageSize > 0
+            ? Math.min(parsedPageSize, MAX_AUDIT_PAGE_SIZE)
+            : DEFAULT_AUDIT_PAGE_SIZE;
+
+        if (rawAction && !ALLOWED_AUDIT_ACTIONS.has(rawAction)) {
+            return res.status(400).json({ error: 'Invalid action type. Allowed: INSERT, UPDATE, DELETE.' });
+        }
+
+        const from = (page - 1) * pageSize;
+        const to = from + pageSize - 1;
+
+        let query = supabase
+            .from('v_audit_log_viewer')
+            .select(
+                'audit_id, table_name, operation, user_id, user_email, old_data, new_data, created_at',
+                { count: 'exact' }
+            );
+
+        if (rawTable && rawTable.toLowerCase() !== 'all') {
+            query = query.ilike('table_name', `%${escapeLikePattern(rawTable)}%`);
+        }
+
+        if (rawAction === 'DELETE') {
+            query = query.or(
+                'operation.eq.DELETE,and(operation.eq.UPDATE,new_data->>is_deleted.eq.true,old_data->>is_deleted.neq.true)'
+            );
+        } else if (rawAction === 'UPDATE') {
+            query = query
+                .eq('operation', 'UPDATE')
+                .or('new_data->>is_deleted.is.null,new_data->>is_deleted.neq.true,old_data->>is_deleted.eq.true');
+        } else if (rawAction) {
+            query = query.eq('operation', rawAction);
+        }
+
+        if (startDate) {
+            const startIso = /^\d{4}-\d{2}-\d{2}$/.test(startDate)
+                ? `${startDate}T00:00:00+08:00`
+                : startDate;
+            query = query.gte('created_at', startIso);
+        }
+
+        if (endDate) {
+            const endIso = /^\d{4}-\d{2}-\d{2}$/.test(endDate)
+                ? `${endDate}T23:59:59.999+08:00`
+                : endDate;
+            query = query.lte('created_at', endIso);
+        }
+
+        if (rawActor) {
+            const escapedActor = escapeLikePattern(rawActor);
+            const { data: linkedUsers } = await supabase
+                .from('users')
+                .select('user_id')
+                .or(`username.ilike.%${escapedActor}%,empno.ilike.%${escapedActor}%`);
+
+            const matchedUserIds = (linkedUsers || [])
+                .map(u => u.user_id)
+                .filter(Boolean);
+
+            if (matchedUserIds.length > 0) {
+                query = query.or(
+                    `user_email.ilike.%${escapedActor}%,user_id.in.(${matchedUserIds.join(',')})`
+                );
+            } else {
+                query = query.ilike('user_email', `%${escapedActor}%`);
+            }
+        }
+
+        const { data: rows, error, count } = await query
+            .order('created_at', { ascending: false })
+            .order('audit_id', { ascending: false })
+            .range(from, to);
+
+        if (error) throw error;
+
+        const userIds = [...new Set((rows || []).map(r => r.user_id).filter(Boolean))];
+        const empnoByUserId = new Map();
+
+        if (userIds.length > 0) {
+            const { data: linkedRows } = await supabase
+                .from('users')
+                .select('user_id, empno')
+                .in('user_id', userIds);
+
+            for (const u of linkedRows || []) {
+                if (u.user_id && u.empno) {
+                    empnoByUserId.set(String(u.user_id), String(u.empno));
+                }
+            }
+        }
+
+        const totalCount = count ?? 0;
+        const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / pageSize);
+
+        const logs = (rows || []).map(row => {
+            const isSoftDelete =
+                row.operation === 'UPDATE' &&
+                row.new_data?.is_deleted === true &&
+                row.old_data?.is_deleted !== true;
+
+            return {
+                audit_id: row.audit_id,
+                timestamp: row.created_at,
+                actor_user_id: row.user_id || null,
+                actor_username: row.user_email || 'System',
+                actor_empno: (row.user_id && empnoByUserId.get(String(row.user_id))) || 'N/A',
+                table_name: row.table_name,
+                action: isSoftDelete ? 'SOFT DELETE' : row.operation,
+                record_id: extractAuditRecordId(row.new_data, row.old_data),
+                old_values: row.old_data ?? null,
+                new_values: row.new_data ?? null
+            };
+        });
+
+        return res.status(200).json({
+            success: true,
+            logs,
+            pagination: {
+                page,
+                pageSize,
+                totalCount,
+                totalPages,
+                hasNextPage: page < totalPages,
+                hasPrevPage: page > 1
+            }
+        });
+    } catch (err) {
+        console.error('Error fetching audit logs:', err.message);
+        return res.status(500).json({ error: 'Failed to load audit log records.' });
     }
 });
 
@@ -2875,7 +3044,7 @@ async function generateNextTransNo(supabase) {
     if (error) throw error;
 
     const lastNum = data?.transno ? parseInt(data.transno.replace(/\D/g, ''), 10) || 0 : 0;
-    return `TR${String(lastNum + 1).padStart(6, '0')}`; // e.g., TR000125 (8 chars)
+    return `TR${String(lastNum + 1).padStart(6, '0')}`;
 }
 
 // ---------------------------------------------------------
@@ -2885,7 +3054,6 @@ function toExactMoney(val) {
     return Number((Math.round((Number(val) + Number.EPSILON) * 100) / 100).toFixed(2));
 }
 
-// Helper: Check if the current user holds a specific granular right under 'sales'
 async function userHasSaleRight(req, actionKey) {
     const roleId = Number(req.session?.roleId || 0);
     if (roleId === 1 || roleId === 2) return true;
@@ -2907,7 +3075,6 @@ async function userHasSaleRight(req, actionKey) {
     return Boolean(data);
 }
 
-// Guard: Prevent adding/editing line items or posting payments on soft-deleted sales
 async function assertSaleIsActive(transno) {
     const { data: sale, error } = await supabase
         .from('sales')
@@ -2947,7 +3114,6 @@ async function getEffectivePriceAsOf(prodcode, salesDate) {
     return data && data.unitprice !== null ? toExactMoney(data.unitprice) : null;
 }
 
-// Query effective price as of sales_date; warn/block if unpriced
 router.get(
     '/sales/effective-price',
     requireAuth,
@@ -2997,7 +3163,6 @@ router.get(
     }
 );
 
-// Populate active dropdowns
 router.get(
     '/sales/options',
     requireAuth,
@@ -3054,7 +3219,6 @@ router.get(
     }
 );
 
-// Create new sale (enforces 'add-sale' + 'add-sale-detail')
 router.post(
     '/sales',
     requireAuth,
@@ -3164,7 +3328,6 @@ router.post(
     }
 );
 
-// Fetch sale header + line items + payments (open to any authenticated user)
 router.get('/sales/:transno/details', requireAuth, async (req, res) => {
     try {
         const { transno } = req.params;
@@ -3240,7 +3403,7 @@ router.get('/sales/:transno/details', requireAuth, async (req, res) => {
         return res.status(500).json({ error: 'Failed to load sale details.' });
     }
 });
-// Update sale header fields (enforces 'edit-sale' & active sale guard)
+
 router.patch('/sales/:transno', requireAuth, requireModuleRight('sales', 'edit-sale'), async (req, res) => {
     try {
         const transno = String(req.params.transno || '').trim();
@@ -3271,7 +3434,6 @@ router.patch('/sales/:transno', requireAuth, requireModuleRight('sales', 'edit-s
     }
 });
 
-// Requirement 3 + Active Guard: Enforce add-sale-detail / edit-sale-detail / delete-sale-detail independently
 router.put('/sales/:transno/items', requireAuth, async (req, res) => {
     try {
         const { transno } = req.params;
@@ -3281,7 +3443,6 @@ router.put('/sales/:transno/items', requireAuth, async (req, res) => {
             return res.status(400).json({ error: 'A sale must retain at least one line item.' });
         }
 
-        // Block line-item changes if soft-deleted / voided
         const sale = await assertSaleIsActive(transno);
         const effectiveSalesDate = String(sale.salesdate).slice(0, 10);
 
@@ -3309,7 +3470,6 @@ router.put('/sales/:transno/items', requireAuth, async (req, res) => {
             mergedMap.set(prodcode, (mergedMap.get(prodcode) || 0) + quantity);
         }
 
-        // Determine exact granular detail operations being performed
         let hasAddedItems = false;
         let hasEditedItems = false;
         let hasDeletedItems = false;
@@ -3432,7 +3592,6 @@ router.put('/sales/:transno/items', requireAuth, async (req, res) => {
     }
 });
 
-// Requirement 1 & 2: Soft-delete sets deleted_at & blocks deletion if payments/child rules exist (S4-DBA-05)
 router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delete-sale'), async (req, res) => {
     try {
         const transno = String(req.params.transno || '').trim();
@@ -3442,7 +3601,6 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delet
 
         await assertSaleIsActive(transno);
 
-        // Requirement 2: Check for active recorded payments (S4-DBA-05 child dependency rule)
         const { data: activePayments, error: payErr } = await supabase
             .from('payment')
             .select('payment_id, amount, payment_date, payment_method, is_deleted')
@@ -3471,7 +3629,6 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delet
 
         const nowIso = new Date().toISOString();
 
-        // Soft-delete child salesdetail rows
         const { error: detErr } = await supabase
             .from('salesdetail')
             .update({ is_deleted: true })
@@ -3479,7 +3636,6 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delet
 
         if (detErr) throw detErr;
 
-        // Soft-delete sale header with deleted_at timestamp
         const { error: delErr } = await supabase
             .from('sales')
             .update({ is_deleted: true, deleted_at: nowIso })
@@ -3499,7 +3655,6 @@ router.delete('/sales/:transno', requireAuth, requireModuleRight('sales', 'delet
     }
 });
 
-// Requirement 1: Restore soft-deleted sale (clears deleted_at & restores active status)
 router.patch('/sales/:transno/restore', requireAuth, requireModuleRight('sales', 'delete-sale'), async (req, res) => {
     try {
         const transno = String(req.params.transno || '').trim();
@@ -3521,7 +3676,6 @@ router.patch('/sales/:transno/restore', requireAuth, requireModuleRight('sales',
             return res.status(400).json({ error: `Transaction ${transno} is already active.` });
         }
 
-        // Restore child salesdetail rows
         const { error: detRestoreErr } = await supabase
             .from('salesdetail')
             .update({ is_deleted: false })
@@ -3529,7 +3683,6 @@ router.patch('/sales/:transno/restore', requireAuth, requireModuleRight('sales',
 
         if (detRestoreErr) throw detRestoreErr;
 
-        // Clear deleted_at and is_deleted on sale header
         const { error: restoreErr } = await supabase
             .from('sales')
             .update({ is_deleted: false, deleted_at: null })
@@ -3558,7 +3711,6 @@ const ALLOWED_PAYMENT_METHODS = new Set([
     'E-Wallet'
 ]);
 
-// Record Payment Against a Transaction (enforces active sale guard + atomic RPC)
 router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales', 'add-sale'), async (req, res) => {
     try {
         const transno = typeof req.params.transno === 'string' ? req.params.transno.trim() : '';
@@ -3571,7 +3723,6 @@ router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales',
             return res.status(400).json({ error: 'Transaction number is required.' });
         }
 
-        // Reject payments on soft-deleted / Voided/Archived sales
         await assertSaleIsActive(transno);
 
         if (!payment_date || !/^\d{4}-\d{2}-\d{2}$/.test(payment_date)) {
@@ -3638,7 +3789,6 @@ router.post('/sales/:transno/payments', requireAuth, requireModuleRight('sales',
     }
 });
 
-// Helper: Compute active transaction balances & payment history (excludes soft-deleted sales)
 async function buildActiveTransactionBalances({ custno = null } = {}) {
     let salesQuery = supabase
         .from('sales')
@@ -3760,7 +3910,6 @@ async function buildActiveTransactionBalances({ custno = null } = {}) {
     return { transactions, customers: customerRes.data || [] };
 }
 
-// Transaction Balance View (open to any authenticated user)
 router.get('/balances/transactions', requireAuth, async (req, res) => {
     try {
         const custno = typeof req.query.custno === 'string' && req.query.custno.trim()
@@ -3784,7 +3933,6 @@ router.get('/balances/transactions', requireAuth, async (req, res) => {
     }
 });
 
-// Customer Balance View (open to any authenticated user)
 router.get('/balances/customers', requireAuth, async (req, res) => {
     try {
         const onlyUnpaid = String(req.query.onlyUnpaid || '').toLowerCase() === 'true';
@@ -3858,7 +4006,6 @@ router.get('/balances/customers', requireAuth, async (req, res) => {
     }
 });
 
-// Open invoices drill-down (open to any authenticated user)
 router.get('/balances/customers/:custno/open-invoices', requireAuth, async (req, res) => {
     try {
         const custno = typeof req.params.custno === 'string' ? req.params.custno.trim() : '';
@@ -3887,8 +4034,6 @@ router.get('/balances/customers/:custno/open-invoices', requireAuth, async (req,
     }
 });
 
-// View sales list (open to any authenticated user; marks soft-deleted rows as 'Voided/Archived')
-// Replace the GET /sales handler in your router with this:
 router.get('/sales', requireAuth, async (req, res) => {
     try {
         const { search = '', status = 'all', startDate = '', endDate = '' } = req.query;
@@ -3906,7 +4051,6 @@ router.get('/sales', requireAuth, async (req, res) => {
             salesQuery = salesQuery.lte('salesdate', endDate);
         }
 
-        // Query `salesdetail` directly so Voided/Archived sales retain their historical line totals
         const [salesRes, customerRes, employeeRes, lineRes, priceRes, paymentRes] = await Promise.all([
             salesQuery,
             supabase.from('customer').select('custno, custname'),
@@ -3947,7 +4091,6 @@ router.get('/sales', requireAuth, async (req, res) => {
         const totalsMap = {};
         (lineRes.data || []).forEach(item => {
             const parentDeleted = Boolean(saleDeletedMap[item.transno]);
-            // Skip soft-deleted line items on active sales, but include them for voided/archived sales
             if (!parentDeleted && item.is_deleted === true) return;
 
             let unitPrice = 0;

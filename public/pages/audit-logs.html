@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Audit Logs - LoveLace Inc. ERP</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Shared Stylesheet -->
+    <link rel="stylesheet" href="/css/style.css">
+    <style>
+        .sidebar-footer {
+            padding: 1.25rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(0, 0, 0, 0.1);
+        }
+        .user-profile-info {
+            font-size: 0.9rem;
+            color: #ffffff;
+            margin-bottom: 0.75rem;
+            font-weight: 600;
+            word-break: break-all;
+        }
+        .sidebar-logout-btn {
+            width: 100%;
+            background-color: #dc2626;
+            color: white;
+            border: none;
+            padding: 0.5rem 0.75rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.875rem;
+        }
+        .sidebar-logout-btn:hover {
+            background-color: #b91c1c;
+        }
+
+        /* Muted LoveLace workspace backdrop & Tile Layout Overrides */
+        body.admin-layout,
+        body.admin-layout .main-content {
+            background: rgba(204, 204, 255, 0.22) !important;
+        }
+
+        /* SIDEBAR AS A FLOATING TILE */
+        body.admin-layout aside.sidebar {
+            background: #FFFFFF !important;
+            border: 1px solid rgba(163, 163, 204, 0.45) !important;
+            border-radius: 20px !important;
+            margin: 1rem 0 1rem 1rem !important;
+            height: calc(100vh - 2rem) !important;
+            box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+            overflow-y: auto;
+        }
+
+        body.admin-layout .nav-menu .nav-item.active > a {
+            background: rgba(204, 204, 255, 0.35) !important;
+            color: #292966 !important;
+            border-radius: 12px;
+            font-weight: 600;
+        }
+
+        body.admin-layout .nav-menu .nav-item > a {
+            border-radius: 12px;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        body.admin-layout .nav-menu .nav-item > a:hover {
+            background: rgba(204, 204, 255, 0.18) !important;
+        }
+
+        /* HEADER AS A FLOATING TILE */
+        body.admin-layout header.top-header {
+            background: #FFFFFF !important;
+            border: 1px solid rgba(163, 163, 204, 0.45) !important;
+            border-radius: 18px !important;
+            margin: 1rem 1.5rem 0 1.5rem !important;
+            padding: 0.9rem 1.4rem !important;
+            box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
+            position: relative !important;
+            top: auto !important;
+            left: auto !important;
+            right: auto !important;
+            width: auto !important;
+        }
+
+        /* Full-width outer container */
+        .main-content .dashboard-container {
+            max-width: 100% !important;
+            width: 100% !important;
+            padding: 1rem 1.5rem 1.75rem !important;
+            gap: 1rem !important;
+        }
+
+        /* 1 BIG MAIN TILE wrapping the workspace */
+        .canva-main-tile {
+            background: #FFFFFF;
+            border: 1px solid rgba(163, 163, 204, 0.45);
+            border-radius: 20px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 28px rgba(92, 92, 153, 0.09);
+            display: flex;
+            flex-direction: column;
+            gap: 1.15rem;
+            width: 100%;
+        }
+
+        /* Figma Alignment Overrides */
+        .filter-tabs {
+            display: flex;
+            gap: 1.5rem;
+            align-items: center;
+        }
+        .tab-btn {
+            background: none;
+            border: none;
+            font-size: 0.85rem;
+            color: #64748b;
+            cursor: pointer;
+            padding-bottom: 0.25rem;
+            font-weight: 500;
+        }
+        .tab-btn.active {
+            color: #4f46e5;
+            font-weight: 600;
+            border-bottom: 2px solid #4f46e5;
+        }
+        .figma-table thead tr {
+            background-color: #232752 !important;
+            color: white !important;
+        }
+        .figma-table th {
+            color: white !important;
+            font-size: 0.75rem;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+        }
+        .action-icon-btn {
+            background: none;
+            border: none;
+            color: #6b7280;
+            cursor: pointer;
+            padding: 0.25rem;
+            font-size: 0.9rem;
+            transition: color 0.15s;
+        }
+        .action-icon-btn:hover:not(:disabled) {
+            color: #111827;
+        }
+        .page-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 1180px) {
+            body.admin-layout aside.sidebar {
+                margin: 0.75rem 0.75rem 0 0.75rem !important;
+                height: auto !important;
+            }
+            body.admin-layout header.top-header {
+                margin: 0.75rem 1rem 0 1rem !important;
+            }
+        }
+    </style>
+</head>
+<body class="admin-layout flex h-screen w-full overflow-hidden bg-[#F4F6F9]">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <span>LoveLace Inc. ERP</span>
+            <small style="display:block; font-size:10px; color:#5C5C99; font-weight:normal;">by LoveLace</small>
+        </div>
+        <ul class="nav-menu">
+            <li class="nav-item"><a href="/dashboard">📊 Dashboard</a></li>
+            <li class="nav-item"><a href="/customers">👥 Customers</a></li>
+            <li class="nav-item"><a href="/products">📦 Products</a></li>
+            <li class="nav-item"><a href="/hr">👔 Human Resources</a></li>
+            <li class="nav-item"><a href="/sales">💼 Sales</a></li>
+            <li class="nav-item" data-module="reports"><a href="/reports">📈 Reports</a></li>
+            <li class="nav-item" data-role="superadmin, admin"><a href="/users">⚙️ User Management</a></li>
+            <li class="nav-item active" data-role="superadmin"><a href="/audit-logs">🛡️ Audit Logs</a></li>
+
+            <!-- LOGOUT CONTAINER -->
+            <li class="nav-item logout-menu-item" style="margin-top: 1rem;">
+                <a href="/" style="color: #ef4444 !important;" id="logoutBtn">🚪 Logout</a>
+            </li>
+        </ul>
+
+        <div class="sidebar-profile">
+            <div class="profile-info">
+                <div class="avatar">👑</div>
+                <div class="profile-text">
+                    <span class="username" id="userProfileInfo">Loading user...</span>
+                    <span class="role" id="sidebarRoleLabel">Superadmin</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <main class="flex-1 w-full flex flex-col overflow-y-auto">
+
+        <!-- Header Bar -->
+        <header class="top-header bg-white border-b border-gray-200 px-8 py-4 flex items-center justify-between sticky top-0 z-10">
+            <div>
+                <h1 class="text-xl font-bold text-gray-900">System Audit Logs</h1>
+                <p class="text-xs text-gray-500">Read-only trail of database insertions, updates, and deletions.</p>
+            </div>
+            <div class="flex items-center gap-6">
+                <!-- Operation Filter Tabs -->
+                <div class="filter-tabs">
+                    <button type="button" class="tab-btn active" onclick="switchOperationTab('', event)">All Events</button>
+                    <button type="button" class="tab-btn" onclick="switchOperationTab('INSERT', event)">Inserts</button>
+                    <button type="button" class="tab-btn" onclick="switchOperationTab('UPDATE', event)">Updates</button>
+                    <button type="button" class="tab-btn" onclick="switchOperationTab('DELETE', event)">Deletes</button>
+                </div>
+                <span id="roleBadge" class="px-3 py-1 bg-blue-100 text-blue-700 text-xs font-semibold rounded-md border border-blue-200">Superadmin</span>
+            </div>
+        </header>
+
+        <div class="dashboard-container p-8 space-y-6 max-w-7xl mx-auto w-full">
+
+            <!-- 403 FORBIDDEN STATE (Non-Superadmin) -->
+            <div id="forbiddenState" class="canva-main-tile hidden items-center justify-center text-center py-16">
+                <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xl">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <h2 class="text-lg font-bold text-gray-900">403 Forbidden</h2>
+                <p class="text-xs text-gray-500 max-w-md">
+                    You do not have permission to view system audit logs. Superadmin privileges are required.
+                </p>
+                <a href="/dashboard" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md transition">
+                    Return to Dashboard
+                </a>
+            </div>
+
+            <!-- 1 BIG MAIN TILE -->
+            <div id="auditWorkspaceTile" class="canva-main-tile">
+
+                <!-- Table Controls Toolbar -->
+                <div class="flex justify-between items-center gap-3 flex-wrap">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div class="px-3 py-1.5 bg-white border border-gray-300 text-gray-700 font-semibold text-xs rounded-md shadow-sm flex items-center gap-2">
+                            <i class="fa-solid fa-database text-gray-500"></i>
+                            <select id="tableFilter" class="bg-transparent border-none focus:outline-none text-xs cursor-pointer">
+                                <option value="all">All Tables</option>
+                                <option value="app_user">app_user</option>
+                                <option value="users">users</option>
+                                <option value="customer">customer</option>
+                                <option value="product">product</option>
+                                <option value="pricehist">pricehist</option>
+                                <option value="employee">employee</option>
+                                <option value="jobhistory">jobhistory</option>
+                                <option value="sales">sales</option>
+                                <option value="salesdetail">salesdetail</option>
+                                <option value="payment">payment</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-md shadow-sm text-xs text-gray-600">
+                            <span class="font-semibold text-gray-500">From:</span>
+                            <input type="date" id="startDateFilter" class="bg-transparent border-none focus:outline-none text-xs text-gray-800">
+                        </div>
+
+                        <div class="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-md shadow-sm text-xs text-gray-600">
+                            <span class="font-semibold text-gray-500">To:</span>
+                            <input type="date" id="endDateFilter" class="bg-transparent border-none focus:outline-none text-xs text-gray-800">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <div class="relative">
+                            <input type="text" id="actorSearchInput" placeholder="Filter by actor email or empno..." class="px-3 py-2 border border-gray-300 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-blue-500 w-52 sm:w-64">
+                        </div>
+                        <button id="resetFiltersBtn" type="button" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 font-semibold text-xs rounded-md shadow-sm transition">
+                            Reset
+                        </button>
+                        <button id="refreshBtn" type="button" class="shrink-0 whitespace-nowrap px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs rounded-md border border-gray-300 transition flex items-center gap-1.5 w-auto" title="Refresh logs">
+                            <i id="refreshIcon" class="fa-solid fa-rotate"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="errorContainer" class="text-xs font-medium text-red-600"></div>
+
+                <!-- MAIN AUDIT LOG TABLE SECTION -->
+                <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse figma-table">
+                            <thead>
+                                <tr class="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider">
+                                    <th class="py-3.5 px-6">Timestamp (PHT)</th>
+                                    <th class="py-3.5 px-6">Actor</th>
+                                    <th class="py-3.5 px-6">Emp No</th>
+                                    <th class="py-3.5 px-6">Table</th>
+                                    <th class="py-3.5 px-6">Operation</th>
+                                    <th class="py-3.5 px-6">Record ID</th>
+                                    <th class="py-3.5 px-6 text-right">Payload</th>
+                                </tr>
+                            </thead>
+                            <tbody id="auditTableBody" class="divide-y divide-gray-100 text-sm">
+                                <tr>
+                                    <td colspan="7" class="py-6 text-center text-gray-400">Loading audit logs...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Table Footer Pagination Bar -->
+                    <div class="table-footer-pagination px-6 py-3 bg-gray-50 border-t border-gray-200 flex justify-between items-center text-xs text-gray-500">
+                        <span id="paginationInfo">Showing 0 of 0</span>
+                        <div class="pagination-controls flex items-center gap-2">
+                            <select id="pageSizeSelect" class="px-2 py-1 bg-white border border-gray-300 rounded text-xs text-gray-700 focus:outline-none">
+                                <option value="25" selected>25 / page</option>
+                                <option value="50">50 / page</option>
+                                <option value="100">100 / page</option>
+                            </select>
+                            <button id="prevPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Previous page">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <span id="pageIndicator" class="font-medium text-gray-700">Page 1 of 1</span>
+                            <button id="nextPageBtn" type="button" class="page-btn px-2 py-1 bg-white border border-gray-300 rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Next page">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Read-Only Before / After Diff Modal -->
+    <div id="diffModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-lg border border-gray-200 w-full max-w-4xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                    <h3 id="diffModalTitle" class="font-bold text-gray-900 text-base">Record Diff</h3>
+                    <p id="diffModalMeta" class="text-xs text-gray-500 mt-0.5"></p>
+                </div>
+                <button type="button" id="closeDiffModalBtn" class="text-gray-400 hover:text-gray-600 transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex flex-col">
+                        <span class="text-xs font-bold uppercase tracking-wider text-red-700 mb-1.5 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-red-500"></span> Before (old_data)
+                        </span>
+                        <pre id="diffOldValues" class="bg-gray-50 border border-gray-200 rounded-lg p-3.5 text-xs font-mono text-gray-800 max-h-80 overflow-auto whitespace-pre-wrap break-words"></pre>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-1.5 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span> After (new_data)
+                        </span>
+                        <pre id="diffNewValues" class="bg-gray-50 border border-gray-200 rounded-lg p-3.5 text-xs font-mono text-gray-800 max-h-80 overflow-auto whitespace-pre-wrap break-words"></pre>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end pt-3 border-t border-gray-100">
+                    <button type="button" id="closeDiffModalFooterBtn" class="px-4 py-2 border border-gray-300 text-gray-700 text-xs font-semibold rounded-md hover:bg-gray-50 transition">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic -->
+    <script>
+        const ERP_TIMEZONE = 'Asia/Manila';
+        let currentUserRoleId = null;
+        let auditLogsData = [];
+        let currentOperation = '';
+        let currentPage = 1;
+        let pageSize = 25;
+        let totalPages = 1;
+        let actorDebounceTimer = null;
+
+        function escapeHtml(str) {
+            return (str ?? '').toString().replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag] || tag));
+        }
+
+        function formatTimestampManila(isoString) {
+            if (!isoString) return '—';
+            const d = new Date(isoString);
+            if (Number.isNaN(d.getTime())) return String(isoString);
+            return new Intl.DateTimeFormat('en-PH', {
+                timeZone: ERP_TIMEZONE,
+                year: 'numeric',
+                month: 'short',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            }).format(d);
+        }
+
+        function showForbiddenState() {
+            const workspace = document.getElementById('auditWorkspaceTile');
+            const forbidden = document.getElementById('forbiddenState');
+            workspace?.classList.add('hidden');
+            forbidden?.classList.remove('hidden');
+            forbidden?.classList.add('flex');
+        }
+
+        async function checkSession() {
+            try {
+                const response = await fetch('/api/dashboard', { credentials: 'include' });
+                if (!response.ok) {
+                    window.location.href = '/login.html';
+                    return false;
+                }
+
+                const data = await response.json();
+                const sessionData = data.userSessionData || {};
+                currentUserRoleId = Number(sessionData.roleId || sessionData.role_id || 3);
+
+                const firstName = sessionData.firstName || sessionData.first_name || '';
+                const lastName = sessionData.lastName || sessionData.last_name || '';
+                const fullName = (firstName || lastName) ? `${firstName} ${lastName}`.trim() : 'User';
+                const roleName = sessionData.roleName || sessionData.role_name || (
+                    currentUserRoleId === 1 ? 'Superadmin' : (currentUserRoleId === 2 ? 'Admin' : 'User')
+                );
+
+                const profileEl = document.getElementById('userProfileInfo');
+                if (profileEl) profileEl.innerText = fullName;
+                const roleBadge = document.getElementById('roleBadge');
+                if (roleBadge) roleBadge.innerText = roleName;
+                const sidebarRole = document.getElementById('sidebarRoleLabel');
+                if (sidebarRole) sidebarRole.innerText = roleName;
+
+                if (currentUserRoleId !== 1) {
+                    showForbiddenState();
+                    return false;
+                }
+
+                return true;
+            } catch (err) {
+                console.error('Session check failed:', err);
+                window.location.href = '/login.html';
+                return false;
+            }
+        }
+
+        async function fetchAuditLogs(targetPage = 1) {
+            const errorContainer = document.getElementById('errorContainer');
+            if (errorContainer) errorContainer.innerText = '';
+
+            const table = document.getElementById('tableFilter')?.value || 'all';
+            const actor = document.getElementById('actorSearchInput')?.value.trim() || '';
+            const startDate = document.getElementById('startDateFilter')?.value || '';
+            const endDate = document.getElementById('endDateFilter')?.value || '';
+
+            const params = new URLSearchParams({
+                page: String(targetPage),
+                pageSize: String(pageSize)
+            });
+
+            if (table && table !== 'all') params.set('table', table);
+            if (actor) params.set('actor', actor);
+            if (currentOperation) params.set('action', currentOperation);
+            if (startDate) params.set('startDate', startDate);
+            if (endDate) params.set('endDate', endDate);
+
+            try {
+                const response = await fetch(`/api/admin/audit-logs?${params.toString()}`, {
+                    credentials: 'include'
+                });
+
+                if (response.status === 401) {
+                    window.location.href = '/login.html';
+                    return;
+                }
+
+                if (response.status === 403) {
+                    showForbiddenState();
+                    return;
+                }
+
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || 'Failed to load audit log records.');
+
+                auditLogsData = data.logs || [];
+                currentPage = data.pagination?.page ?? targetPage;
+                totalPages = Math.max(1, data.pagination?.totalPages ?? 1);
+                const totalCount = data.pagination?.totalCount ?? auditLogsData.length;
+
+                renderAuditTable(auditLogsData);
+                updatePaginationUI(totalCount, auditLogsData.length);
+            } catch (err) {
+                console.error('Error loading audit logs:', err);
+                if (errorContainer) {
+                    errorContainer.innerText = 'Error loading audit log records: ' + err.message;
+                }
+            }
+        }
+
+        function updatePaginationUI(totalCount, visibleCount) {
+            const prevBtn = document.getElementById('prevPageBtn');
+            const nextBtn = document.getElementById('nextPageBtn');
+            const pageIndicator = document.getElementById('pageIndicator');
+            const paginationInfo = document.getElementById('paginationInfo');
+
+            if (pageIndicator) pageIndicator.textContent = `Page ${currentPage} of ${totalPages}`;
+            if (prevBtn) prevBtn.disabled = currentPage <= 1;
+            if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+            if (paginationInfo) {
+                if (totalCount === 0 || visibleCount === 0) {
+                    paginationInfo.textContent = 'Showing 0 of 0';
+                } else {
+                    const start = (currentPage - 1) * pageSize + 1;
+                    const end = start + visibleCount - 1;
+                    paginationInfo.textContent = `Showing ${start}–${end} of ${totalCount}`;
+                }
+            }
+        }
+
+        function renderOperationBadge(op) {
+            const normalized = String(op || '').toUpperCase();
+            if (normalized === 'INSERT') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-700">
+                    <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> INSERT
+                </span>`;
+            }
+            if (normalized === 'UPDATE') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">
+                    <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> UPDATE
+                </span>`;
+            }
+            if (normalized === 'DELETE' || normalized === 'SOFT DELETE') {
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-700">
+                    <i class="fa-solid fa-circle" style="font-size: 0.4rem;"></i> ${escapeHtml(normalized)}
+                </span>`;
+            }
+            return `<span class="inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">${escapeHtml(normalized || 'UNKNOWN')}</span>`;
+        }
+
+        function renderAuditTable(logs) {
+            const tbody = document.getElementById('auditTableBody');
+            if (!tbody) return;
+
+            if (!Array.isArray(logs) || logs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-gray-400">No audit log records found.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = logs.map((log, idx) => `
+                <tr class="hover:bg-gray-50/80 transition border-b border-gray-100">
+                    <td class="py-4 px-6 font-mono text-xs text-gray-700 align-middle whitespace-nowrap">${escapeHtml(formatTimestampManila(log.timestamp))}</td>
+                    <td class="py-4 px-6 font-medium text-gray-900 align-middle">${escapeHtml(log.actor_username || 'System')}</td>
+                    <td class="py-4 px-6 font-mono text-xs text-gray-600 align-middle">${escapeHtml(log.actor_empno || 'N/A')}</td>
+                    <td class="py-4 px-6 font-mono font-semibold text-xs text-blue-600 align-middle">${escapeHtml(log.table_name || '—')}</td>
+                    <td class="py-4 px-6 align-middle">${renderOperationBadge(log.action)}</td>
+                    <td class="py-4 px-6 font-mono text-xs text-gray-700 align-middle">${escapeHtml(log.record_id || '—')}</td>
+                    <td class="py-4 px-6 text-right align-middle">
+                        <button type="button" onclick="openDiffModal(${idx})"
+                                class="action-icon-btn text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1 text-xs font-semibold"
+                                title="Inspect Before/After Payload">
+                            <i class="fa-solid fa-code-compare"></i> Diff
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function switchOperationTab(operation, event) {
+            currentOperation = operation;
+            document.querySelectorAll('.filter-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+            if (event && event.target) event.target.classList.add('active');
+            fetchAuditLogs(1);
+        }
+
+        function openDiffModal(index) {
+            const log = auditLogsData[index];
+            if (!log) return;
+
+            document.getElementById('diffModalTitle').innerText =
+                `${log.action} on ${log.table_name} (Audit #${log.audit_id})`;
+            document.getElementById('diffModalMeta').innerText =
+                `Actor: ${log.actor_username || 'System'} (${log.actor_empno || 'N/A'}) • Timestamp: ${formatTimestampManila(log.timestamp)} • Record ID: ${log.record_id || '—'}`;
+
+            document.getElementById('diffOldValues').textContent = log.old_values
+                ? JSON.stringify(log.old_values, null, 2)
+                : 'null (No prior record)';
+            document.getElementById('diffNewValues').textContent = log.new_values
+                ? JSON.stringify(log.new_values, null, 2)
+                : 'null (Record deleted)';
+
+            const modal = document.getElementById('diffModal');
+            modal?.classList.remove('hidden');
+            modal?.classList.add('flex');
+        }
+
+        function closeDiffModal() {
+            const modal = document.getElementById('diffModal');
+            modal?.classList.remove('flex');
+            modal?.classList.add('hidden');
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const ok = await checkSession();
+            if (!ok) return;
+
+            await fetchAuditLogs(1);
+
+            document.getElementById('tableFilter')?.addEventListener('change', () => fetchAuditLogs(1));
+            document.getElementById('startDateFilter')?.addEventListener('change', () => fetchAuditLogs(1));
+            document.getElementById('endDateFilter')?.addEventListener('change', () => fetchAuditLogs(1));
+
+            document.getElementById('actorSearchInput')?.addEventListener('input', () => {
+                clearTimeout(actorDebounceTimer);
+                actorDebounceTimer = setTimeout(() => fetchAuditLogs(1), 250);
+            });
+
+            document.getElementById('actorSearchInput')?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(actorDebounceTimer);
+                    fetchAuditLogs(1);
+                }
+            });
+
+            document.getElementById('resetFiltersBtn')?.addEventListener('click', () => {
+                document.getElementById('tableFilter').value = 'all';
+                document.getElementById('startDateFilter').value = '';
+                document.getElementById('endDateFilter').value = '';
+                document.getElementById('actorSearchInput').value = '';
+                currentOperation = '';
+                document.querySelectorAll('.filter-tabs .tab-btn').forEach((btn, idx) => {
+                    btn.classList.toggle('active', idx === 0);
+                });
+                fetchAuditLogs(1);
+            });
+
+            document.getElementById('pageSizeSelect')?.addEventListener('change', (e) => {
+                pageSize = Number(e.target.value) || 25;
+                fetchAuditLogs(1);
+            });
+
+            document.getElementById('prevPageBtn')?.addEventListener('click', () => {
+                if (currentPage > 1) fetchAuditLogs(currentPage - 1);
+            });
+
+            document.getElementById('nextPageBtn')?.addEventListener('click', () => {
+                if (currentPage < totalPages) fetchAuditLogs(currentPage + 1);
+            });
+
+            document.getElementById('refreshBtn')?.addEventListener('click', async () => {
+                const icon = document.getElementById('refreshIcon');
+                icon?.classList.add('fa-spin');
+                await fetchAuditLogs(currentPage);
+                setTimeout(() => icon?.classList.remove('fa-spin'), 400);
+            });
+
+            document.getElementById('closeDiffModalBtn')?.addEventListener('click', closeDiffModal);
+            document.getElementById('closeDiffModalFooterBtn')?.addEventListener('click', closeDiffModal);
+            document.getElementById('diffModal')?.addEventListener('click', (e) => {
+                if (e.target.id === 'diffModal') closeDiffModal();
+            });
+        });
+
+        document.getElementById('logoutBtn')?.addEventListener('click', async (e) => {
+            e.preventDefault();
+            try {
+                await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+                window.location.href = './landingpage.html';
+            } catch (err) {
+                window.location.href = './landingpage.html';
+            }
+        });
+    </script>
+
+    <script src="/js/permissions.js"></script>
+    <script src="/js/layout.js"></script>
+    <script src="/js/dialog.js"></script>
+</body>
+</html>
