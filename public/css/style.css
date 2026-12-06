@@ -597,9 +597,46 @@ body.admin-layout {
 }
 
 /* ==========================================================================
-   6. MOBILE SIDEBAR TOGGLE & HIDE (<= 768px)
+   6. MOBILE SIDEBAR TOGGLE & OVERFLOW FIX (<= 768px)
    ========================================================================== */
+.mobile-sidebar-btn {
+    display: none;
+}
+
 @media (max-width: 768px) {
+    html,
+    body,
+    body.admin-layout {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 100vh !important;
+        overflow-x: hidden !important;
+        overflow-y: auto !important;
+        display: block !important;
+    }
+
+    body.admin-layout .main-content,
+    body.admin-layout .dashboard-container {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin-left: 0 !important;
+        overflow-x: hidden !important;
+    }
+
+    body.admin-layout .dashboard-container > * {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    body.admin-layout .table-container-panel {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
     body.admin-layout .sidebar {
         position: fixed !important;
         top: 0 !important;
@@ -612,5 +649,23 @@ body.admin-layout {
 
     body.admin-layout .sidebar.sidebar-open {
         transform: translateX(0) !important;
+    }
+
+    .mobile-sidebar-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        position: fixed !important;
+        bottom: 1rem !important;
+        left: 1rem !important;
+        width: 2.5rem !important;
+        height: 2.5rem !important;
+        border-radius: 9999px !important;
+        background: #292966 !important;
+        color: #FFFFFF !important;
+        border: none !important;
+        box-shadow: 0 4px 12px rgba(41, 41, 102, 0.25) !important;
+        z-index: 2600 !important;
+        cursor: pointer;
     }
 }
