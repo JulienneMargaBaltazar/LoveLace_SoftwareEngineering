@@ -7,9 +7,166 @@
     <!-- External Shared Stylesheet -->
     <link rel="stylesheet" href="/css/style.css">
     <style>
-        /* Additional helper for login-specific alignment */
+        .split-wrapper {
+            width: 100vw !important;
+            min-height: 100vh !important;
+            display: grid !important;
+            grid-template-columns: 1fr 1fr !important;
+            align-self: stretch !important;
+            background: #ffffff;
+        }
+
+        .auth-brand-pane {
+            background: linear-gradient(155deg, #292966 0%, #3b3b82 55%, #5C5C99 100%);
+            color: #ffffff;
+            padding: 3rem 4rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .auth-brand-pane::before {
+            content: "";
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            border-radius: 9999px;
+            background: rgba(204, 204, 255, 0.11);
+            top: -130px;
+            left: -130px;
+            pointer-events: none;
+        }
+
+        .auth-brand-pane::after {
+            content: "";
+            position: absolute;
+            width: 440px;
+            height: 440px;
+            border-radius: 9999px;
+            background: rgba(204, 204, 255, 0.08);
+            bottom: -160px;
+            right: -130px;
+            pointer-events: none;
+        }
+
+        .brand-lockup {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+        }
+
+        .brand-logo-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.25rem;
+            color: #ffffff;
+        }
+
+        .brand-name {
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+        }
+
+        .brand-name span {
+            color: #CCCCFF;
+            font-weight: 400;
+        }
+
+        .brand-hero-copy {
+            position: relative;
+            z-index: 1;
+            max-width: 500px;
+        }
+
+        .brand-pill {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #CCCCFF;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            padding: 0.35rem 0.85rem;
+            border-radius: 9999px;
+            margin-bottom: 1.25rem;
+        }
+
+        .brand-hero-copy h1 {
+            margin: 0 0 1.1rem;
+            font-size: 3.1rem;
+            line-height: 1.1;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            color: #ffffff;
+        }
+
+        .brand-hero-copy h1 span {
+            color: #CCCCFF;
+        }
+
+        .brand-hero-copy p {
+            margin: 0;
+            font-size: 1.05rem;
+            line-height: 1.65;
+            color: rgba(235, 235, 255, 0.88);
+        }
+
+        .brand-footer-note {
+            position: relative;
+            z-index: 1;
+            font-size: 0.8rem;
+            color: rgba(204, 204, 255, 0.8);
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+            padding-top: 1rem;
+        }
+
+        .auth-form-pane {
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3rem 4rem;
+        }
+
+        .auth-form-pane .card {
+            width: 100% !important;
+            max-width: 420px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            border: none !important;
+            border-radius: 0 !important;
+        }
+
+        .auth-form-pane .card h2 {
+            text-align: left;
+            font-size: 1.75rem;
+            margin-bottom: 0.35rem;
+        }
+
+        .auth-form-pane .card h4 {
+            text-align: left;
+            margin-bottom: 1.75rem;
+        }
+
         .forgot-container {
-            text-align: right;
+            display: flex;
+            justify-content: flex-end;
             margin-bottom: 1.25rem;
         }
         .forgot-container a {
@@ -17,48 +174,86 @@
             color: #5C5C99;
             text-decoration: none;
             font-weight: 600;
+            white-space: nowrap;
         }
         .forgot-container a:hover {
             text-decoration: underline;
         }
+
+        @media (max-width: 960px) {
+            .split-wrapper {
+                grid-template-columns: 1fr !important;
+            }
+            .auth-brand-pane {
+                padding: 2.5rem 2rem;
+                gap: 2rem;
+            }
+            .brand-hero-copy h1 {
+                font-size: 2.25rem;
+            }
+            .auth-form-pane {
+                padding: 2.5rem 2rem;
+            }
+        }
     </style>
 </head>
 <body>
-
-    <div class="card">
-        <h2>Welcome back</h2>
-        <h4>Log in to continue to your workspace.</h4>
-
-        <!-- Login Form -->
-        <form id="loginForm">
-            <div class="input-group">
-                <label for="email">Email</label>
-                <input type="email" id="email" placeholder="you@company.com" required>
+    <div class="split-wrapper">
+        <!-- Left Side: Purple Title & Tagline -->
+        <section class="auth-brand-pane">
+            <div class="brand-lockup">
+                <div class="brand-logo-box">L</div>
+                <div class="brand-name">LoveLace, Inc. <span>ERP</span></div>
             </div>
-            
-            <div class="input-group">
-                <label for="password">Password</label>
-                <div class="password-wrapper">
-                    <input type="password" id="password" placeholder="Enter your password" required>
-                    <button type="button" class="password-toggle" data-target="password">View</button>
+
+            <div class="brand-hero-copy">
+                <span class="brand-pill">Unified ERP Workspace</span>
+                <h1>Streamline your operations.<br><span>Scale your business.</span></h1>
+                <p>LoveLace ERP brings your dashboard analytics, human resources, customers, products, sales, and operational reports together into one intuitive platform.</p>
+            </div>
+
+            <div class="brand-footer-note">
+                &copy; 2026 LoveLace, Inc. ERP &bull; Secure Operations Portal
+            </div>
+        </section>
+
+        <!-- Right Side: Sign In Form -->
+        <section class="auth-form-pane">
+            <div class="card">
+                <h2>Welcome back</h2>
+                <h4>Log in to continue to your workspace.</h4>
+
+                <!-- Login Form -->
+                <form id="loginForm">
+                    <div class="input-group">
+                        <label for="email">Email</label>
+                        <input type="email" id="email" placeholder="you@company.com" required>
+                    </div>
+                    
+                    <div class="input-group">
+                        <label for="password">Password</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="password" placeholder="Enter your password" required>
+                            <button type="button" class="password-toggle" data-target="password">View</button>
+                        </div>
+                    </div>
+
+                    <!-- Forgot Password Link -->
+                    <div class="forgot-container">
+                        <a href="/forgotpassword.html">Forgot password?</a>
+                    </div>
+
+                    <button type="submit">Log In</button>
+                </form>
+
+                <div class="auth-footer">
+                    Don't have an account? <a href="/signup.html">Sign up</a>
                 </div>
             </div>
-
-            <!-- Forgot Password Link -->
-            <div class="forgot-container">
-                <a href="/forgotpassword.html">Forgot password?</a>
-            </div>
-
-            <button type="submit">Log In</button>
-        </form>
-
-        <div class="auth-footer">
-            Don't have an account? <a href="/signup.html">Sign up</a>
-        </div>
+        </section>
     </div>
 
     <script>
-        // --- 1. Text-Based Password Visibility Toggle Logic ---
         document.querySelectorAll('.password-toggle').forEach(button => {
             button.addEventListener('click', () => {
                 const targetId = button.getAttribute('data-target');
@@ -74,9 +269,8 @@
             });
         });
 
-        // --- 2. Login Form Submission Flow ---
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
-            e.preventDefault(); // Stop default form reload
+            e.preventDefault();
 
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
@@ -85,14 +279,13 @@
                 const response = await fetch('/api/auth/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    credentials: 'include', // Crucial for cookies/sessions
+                    credentials: 'include',
                     body: JSON.stringify({ email, password })
                 });
 
                 const data = await response.json();
 
                 if (response.ok) {
-                    // Check if backend provided a redirect URL, or fallback based on role
                     if (data.redirectUrl) {
                         window.location.href = data.redirectUrl;
                     } else if (data.roleId === 1) {
@@ -111,8 +304,8 @@
             }
         });
     </script>
-  <script src="/js/permissions.js"></script>
-  <script src="/js/layout.js"></script>
+    <script src="/js/permissions.js"></script>
+    <script src="/js/layout.js"></script>
     <script src="/js/dialog.js?v=2"></script>
 </body>
 </html>
