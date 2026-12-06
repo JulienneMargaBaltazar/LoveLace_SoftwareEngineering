@@ -1273,7 +1273,7 @@ async function showHistory(empno) {
         document.getElementById('historyTitle').innerText = fullName ? `Job History: ${empno} — ${fullName}` : `Job History: ${empno}`;
 
         const salarySummary = canViewSalary
-            ? (emp.active_salary ? ` • Salary: ${Number(emp.active_salary).toFixed(2)}` : '')
+            ? (emp.active_salary ? ` • Salary: $${Number(emp.active_salary).toFixed(2)}` : '')
             : '';
         document.getElementById('historySubtitle').innerText =
             `Current Active Role: ${emp.active_jobcode || 'Unassigned'} (${emp.active_deptcode || 'No Dept'})${salarySummary}${isArchived ? ' • Archived Employee' : ''}`;
@@ -1291,7 +1291,7 @@ async function showHistory(empno) {
             const isRedacted = !canViewSalary || row.salaryRedacted || row.salary === null;
             const salaryCell = isRedacted
                 ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-100 text-gray-500 text-xs font-mono select-none" title="Requires view-salary right"><i class="fa-solid fa-lock text-[10px]"></i> ••••••</span>`
-                : `<span class="font-mono">${Number(row.salary || 0).toFixed(2)}</span>`;
+                : `<span class="font-mono">$${Number(row.salary || 0).toFixed(2)}</span>`;
 
             const activeBadge = row.is_active_role
                 ? `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-green-100 text-green-700">Current</span>`
