@@ -14,47 +14,49 @@
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         }
 
-        /* Canva-inspired soft workspace backdrop */
+        /* Muted LoveLace workspace backdrop */
         body.admin-layout,
         body.admin-layout .main-content {
-            background: #F4F5F7 !important;
+            background: rgba(204, 204, 255, 0.22) !important;
         }
 
         /* SIDEBAR AS A FLOATING TILE */
         body.admin-layout aside.sidebar {
             background: #FFFFFF !important;
-            border: 1px solid #E5E7EB !important;
+            border: 1px solid rgba(163, 163, 204, 0.45) !important;
             border-radius: 20px !important;
             margin: 1rem 0 1rem 1rem !important;
             height: calc(100vh - 2rem) !important;
-            box-shadow: 0 6px 24px rgba(17, 24, 39, 0.05) !important;
+            box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
             overflow-y: auto;
         }
 
         body.admin-layout .nav-menu .nav-item.active > a {
-            background: #F3E8FF !important;
-            color: #5B21B6 !important;
+            background: rgba(204, 204, 255, 0.35) !important;
+            color: #292966 !important;
             border-radius: 12px;
             font-weight: 600;
         }
 
         body.admin-layout .nav-menu .nav-item > a {
+            color: #5C5C99;
             border-radius: 12px;
-            transition: background 0.15s ease;
+            transition: background 0.15s ease, color 0.15s ease;
         }
 
         body.admin-layout .nav-menu .nav-item > a:hover {
-            background: #F9FAFB !important;
+            background: rgba(204, 204, 255, 0.18) !important;
+            color: #292966 !important;
         }
 
         /* HEADER AS A FLOATING TILE */
         body.admin-layout header.top-header {
             background: #FFFFFF !important;
-            border: 1px solid #E5E7EB !important;
+            border: 1px solid rgba(163, 163, 204, 0.45) !important;
             border-radius: 18px !important;
             margin: 1rem 1.5rem 0 1.5rem !important;
             padding: 0.7rem 1.25rem !important;
-            box-shadow: 0 6px 24px rgba(17, 24, 39, 0.05) !important;
+            box-shadow: 0 8px 24px rgba(92, 92, 153, 0.08) !important;
             position: relative !important;
             top: auto !important;
             left: auto !important;
@@ -63,8 +65,8 @@
         }
 
         body.admin-layout .search-bar-mock {
-            background: #F9FAFB !important;
-            border: 1.5px solid #E5E7EB !important;
+            background: rgba(204, 204, 255, 0.14) !important;
+            border: 1px solid rgba(163, 163, 204, 0.5) !important;
             border-radius: 12px !important;
         }
 
@@ -79,21 +81,21 @@
         /* 1 BIG MAIN TILE wrapping the entire dashboard workspace */
         .canva-main-tile {
             background: #FFFFFF;
-            border: 1px solid #E5E7EB;
+            border: 1px solid rgba(163, 163, 204, 0.45);
             border-radius: 20px;
             padding: 1.5rem;
-            box-shadow: 0 6px 24px rgba(17, 24, 39, 0.05);
+            box-shadow: 0 10px 28px rgba(92, 92, 153, 0.09);
             display: flex;
             flex-direction: column;
             gap: 1.25rem;
             width: 100%;
         }
 
-        /* Canva-style soft pastel gradient banner inside the big tile */
+        /* Muted LoveLace-toned banner inside the big tile */
         .welcome-banner-compact {
-            background: linear-gradient(115deg, #E0F2FE 0%, #EDE9FE 52%, #FCE7F3 100%);
-            color: #111827;
-            border: 1px solid rgba(139, 92, 246, 0.16);
+            background: linear-gradient(120deg, rgba(204, 204, 255, 0.45) 0%, rgba(163, 163, 204, 0.28) 55%, rgba(204, 204, 255, 0.22) 100%);
+            color: #292966;
+            border: 1px solid rgba(163, 163, 204, 0.5);
             border-radius: 16px;
             padding: 1.35rem 1.65rem;
             display: flex;
@@ -108,19 +110,18 @@
             font-size: 1.55rem;
             font-weight: 700;
             letter-spacing: -0.025em;
-            color: #111827;
+            color: #292966;
         }
 
-        .welcome-banner-compact .canva-accent {
-            background: linear-gradient(90deg, #00C4CC 0%, #7D2AE8 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+        .welcome-banner-compact .brand-sub-accent {
+            color: #5C5C99;
+            font-weight: 600;
         }
 
         .welcome-banner-compact p {
             margin: 0.3rem 0 0;
             font-size: 0.85rem;
-            color: #4B5563;
+            color: #5C5C99;
             font-weight: 500;
         }
 
@@ -132,8 +133,8 @@
 
         .quick-pill-btn {
             background: #FFFFFF;
-            color: #1F2937;
-            border: 1px solid #E5E7EB;
+            color: #292966;
+            border: 1px solid rgba(163, 163, 204, 0.65);
             border-radius: 10px;
             padding: 0.5rem 0.9rem;
             font-size: 0.8rem;
@@ -142,15 +143,15 @@
             display: inline-flex;
             align-items: center;
             gap: 0.4rem;
-            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-            transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+            box-shadow: 0 2px 6px rgba(41, 41, 102, 0.05);
+            transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
             width: auto !important;
         }
 
         .quick-pill-btn:hover {
             transform: translateY(-1px);
-            border-color: #8B5CF6;
-            box-shadow: 0 4px 10px rgba(125, 42, 232, 0.1);
+            background: rgba(204, 204, 255, 0.25);
+            border-color: #5C5C99;
         }
 
         /* KPI Row inside the big tile */
@@ -162,8 +163,8 @@
         }
 
         .stat-card {
-            background: #F9FAFB !important;
-            border: 1px solid #E5E7EB !important;
+            background: rgba(204, 204, 255, 0.12) !important;
+            border: 1px solid rgba(163, 163, 204, 0.45) !important;
             padding: 1rem 1.15rem !important;
             border-radius: 14px !important;
             box-shadow: none !important;
@@ -172,13 +173,13 @@
 
         .stat-card:hover {
             background: #FFFFFF !important;
-            border-color: #C4B5FD !important;
+            border-color: #5C5C99 !important;
         }
 
         .stat-header {
             font-size: 0.78rem !important;
             font-weight: 600 !important;
-            color: #6B7280 !important;
+            color: #5C5C99 !important;
         }
 
         .stat-value {
@@ -192,7 +193,7 @@
         .stat-value > span:first-child {
             font-size: 1.4rem !important;
             font-weight: 700 !important;
-            color: #111827 !important;
+            color: #292966 !important;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
         }
@@ -226,10 +227,10 @@
         }
 
         .chart-card {
-            background: #F9FAFB;
+            background: rgba(204, 204, 255, 0.12);
             border-radius: 16px;
             padding: 1.15rem 1.35rem;
-            border: 1px solid #E5E7EB;
+            border: 1px solid rgba(163, 163, 204, 0.45);
             box-shadow: none;
             display: flex;
             flex-direction: column;
@@ -245,14 +246,14 @@
 
         .chart-card-header h3 {
             margin: 0;
-            color: #111827;
+            color: #292966;
             font-size: 0.95rem;
             font-weight: 700;
         }
 
         .chart-card-header span {
             font-size: 0.75rem;
-            color: #6B7280;
+            color: #5C5C99;
         }
 
         .chart-canvas-wrap {
@@ -262,7 +263,7 @@
             background: #FFFFFF;
             border-radius: 12px;
             padding: 0.4rem;
-            border: 1px solid #F3F4F6;
+            border: 1px solid rgba(163, 163, 204, 0.35);
         }
 
         .recent-sales-table {
@@ -277,18 +278,18 @@
         .recent-sales-table th {
             text-align: left;
             padding: 0.6rem 0.75rem;
-            background: #F3E8FF;
-            color: #4C1D95;
+            background: #292966;
+            color: #FFFFFF;
             font-size: 0.72rem;
-            font-weight: 700;
+            font-weight: 600;
             letter-spacing: 0.03em;
             text-transform: uppercase;
         }
 
         .recent-sales-table td {
             padding: 0.58rem 0.75rem;
-            border-bottom: 1px solid #F3F4F6;
-            color: #374151;
+            border-bottom: 1px solid rgba(163, 163, 204, 0.22);
+            color: #292966;
             font-variant-numeric: tabular-nums;
         }
 
@@ -318,7 +319,7 @@
     <aside class="sidebar">
         <div class="sidebar-brand">
             <span>LoveLace Inc. ERP</span>
-            <small style="display:block; font-size:10px; color:#7D2AE8; font-weight:600;">by LoveLace</small>
+            <small style="display:block; font-size:10px; color:#5C5C99; font-weight:normal;">by LoveLace</small>
         </div>
         <ul class="nav-menu">
             <li class="nav-item active"><a href="/dashboard">📊 Dashboard</a></li>
@@ -352,17 +353,17 @@
                 <span>🔍</span>
                 <input type="text" placeholder="Search modules..." disabled>
             </div>
-            <div class="user-badge-top" id="topRoleBadge" style="background: #EDE9FE; color: #6D28D9;">User</div>
+            <div class="user-badge-top" id="topRoleBadge" style="background: rgba(204, 204, 255, 0.45); color: #292966;">User</div>
         </header>
 
         <div class="dashboard-container">
             <!-- 1 BIG MAIN TILE -->
             <div class="canva-main-tile">
-                <!-- Canva-style Pastel Banner + Quick Actions -->
+                <!-- Muted LoveLace Banner + Quick Actions -->
                 <div class="welcome-banner-compact">
                     <div>
                         <h1 id="welcomeHeading">Welcome back!</h1>
-                        <p>LoveLace Inc. ERP — <span class="canva-accent">Live Operations, Sales &amp; Resource Overview</span></p>
+                        <p>LoveLace Inc. ERP — <span class="brand-sub-accent">Live Operations, Sales &amp; Resource Overview</span></p>
                     </div>
                     <div class="header-quick-pills">
                         <button onclick="location.href='/sales'" class="quick-pill-btn">💼 Record Sale</button>
@@ -428,7 +429,7 @@
                                 <h3 id="revenueChartTitle">All-Time Sales Revenue (2010 – Present)</h3>
                                 <span>Annual revenue progression across all historical records</span>
                             </div>
-                            <select id="revenueGranularity" onchange="updateRevenueGranularity()" style="padding:0.35rem 0.65rem; border:1px solid #D1D5DB; border-radius:8px; font-size:0.75rem; font-weight:600; color:#4C1D95; background:#FFFFFF; cursor:pointer;">
+                            <select id="revenueGranularity" onchange="updateRevenueGranularity()" style="padding:0.35rem 0.65rem; border:1px solid #A3A3CC; border-radius:8px; font-size:0.75rem; font-weight:600; color:#292966; background:#FFFFFF; cursor:pointer;">
                                 <option value="year" selected>By Year (All-Time)</option>
                                 <option value="month">By Month (All-Time)</option>
                             </select>
@@ -471,7 +472,7 @@
                                 <h3>Recent Sales Transactions</h3>
                                 <span>Latest 5 recorded orders</span>
                             </div>
-                            <a href="/sales" class="view-all-link" style="font-size:0.78rem; font-weight:600; color:#7D2AE8;">All sales →</a>
+                            <a href="/sales" class="view-all-link" style="font-size:0.78rem; font-weight:600; color:#5C5C99;">All sales →</a>
                         </div>
                         <div style="overflow-x: auto;">
                             <table class="recent-sales-table">
@@ -484,7 +485,7 @@
                                     </tr>
                                 </thead>
                                 <tbody id="recentSalesBody">
-                                    <tr><td colspan="4" style="text-align:center; color:#94A3B8; padding:1.5rem;">Loading live sales...</td></tr>
+                                    <tr><td colspan="4" style="text-align:center; color:#A3A3CC; padding:1.5rem;">Loading live sales...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -496,7 +497,7 @@
 
     <script>
         Chart.defaults.font.family = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
-        Chart.defaults.color = '#6B7280';
+        Chart.defaults.color = '#5C5C99';
 
         let revenueChartInstance = null;
         let statusChartInstance = null;
@@ -664,12 +665,12 @@
                     datasets: [{
                         label: 'All-Time Revenue ($)',
                         data: values.length ? values : [0],
-                        borderColor: '#7D2AE8',
-                        backgroundColor: 'rgba(125, 42, 232, 0.12)',
+                        borderColor: '#5C5C99',
+                        backgroundColor: 'rgba(204, 204, 255, 0.35)',
                         borderWidth: 2.5,
                         tension: 0.3,
                         fill: true,
-                        pointBackgroundColor: '#00C4CC',
+                        pointBackgroundColor: '#292966',
                         pointRadius: granularity === 'year' ? 4 : 2
                     }]
                 },
@@ -687,7 +688,7 @@
                     scales: {
                         y: {
                             beginAtZero: true,
-                            grid: { color: '#F3F4F6' },
+                            grid: { color: 'rgba(163, 163, 204, 0.2)' },
                             ticks: { callback: val => '$' + Number(val).toLocaleString() }
                         },
                         x: { grid: { display: false } }
@@ -712,7 +713,7 @@
                     labels: ['Active / Completed', 'Pending', 'Inactive'],
                     datasets: [{
                         data: [active, pending, inactive],
-                        backgroundColor: ['#00C4CC', '#F59E0B', '#EF4444'],
+                        backgroundColor: ['#10B981', '#F59E0B', '#EF4444'],
                         borderWidth: 0
                     }]
                 },
@@ -742,7 +743,7 @@
                     datasets: [{
                         label: 'Customers',
                         data: Object.values(termCounts),
-                        backgroundColor: ['#7D2AE8', '#00C4CC', '#A855F7', '#38BDF8'],
+                        backgroundColor: ['#292966', '#5C5C99', '#A3A3CC', '#CCCCFF'],
                         borderRadius: 6
                     }]
                 },
@@ -751,7 +752,7 @@
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
                     scales: {
-                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#F3F4F6' } },
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(163, 163, 204, 0.2)' } },
                         x: { grid: { display: false } }
                     }
                 }
@@ -761,7 +762,7 @@
         function renderRecentSales(sales) {
             const tbody = document.getElementById('recentSalesBody');
             if (!sales.length) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#94A3B8; padding:1.5rem;">No sales records found yet.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#A3A3CC; padding:1.5rem;">No sales records found yet.</td></tr>';
                 return;
             }
             const recent = sales.slice(0, 5);
@@ -776,7 +777,7 @@
                     : 'background:#DCFCE7; color:#15803D;';
                 return `
                     <tr>
-                        <td style="font-weight:600; color:#7D2AE8;">${transNo}</td>
+                        <td style="font-weight:600; color:#5C5C99;">${transNo}</td>
                         <td>${cust}</td>
                         <td style="font-weight:600;">$${amt}</td>
                         <td><span class="status-pill" style="${badgeStyle}">${status}</span></td>
