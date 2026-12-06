@@ -604,68 +604,53 @@ body.admin-layout {
 }
 
 @media (max-width: 768px) {
-    html,
-    body,
     body.admin-layout {
-        width: 100% !important;
-        max-width: 100% !important;
         height: auto !important;
         min-height: 100vh !important;
         overflow-x: hidden !important;
         overflow-y: auto !important;
-        display: block !important;
     }
 
-    body.admin-layout .main-content,
-    body.admin-layout .dashboard-container {
+    body.admin-layout .main-content {
         width: 100% !important;
-        max-width: 100% !important;
         min-width: 0 !important;
-        margin-left: 0 !important;
         overflow-x: hidden !important;
     }
 
-    body.admin-layout .dashboard-container > * {
-        min-width: 0 !important;
+    body.admin-layout header.top-header {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+        padding: 0.75rem 1rem !important;
+        margin: 0.5rem !important;
+    }
+
+    body.admin-layout .filter-tabs {
+        flex-wrap: wrap !important;
+        gap: 0.75rem !important;
         max-width: 100% !important;
     }
 
-    body.admin-layout .table-container-panel {
+    body.admin-layout .dashboard-container {
+        padding: 0.5rem !important;
+        gap: 0.75rem !important;
+    }
+
+    body.admin-layout .canva-main-tile {
+        padding: 0.75rem !important;
+        border-radius: 12px !important;
+        gap: 0.75rem !important;
+        min-width: 0 !important;
+    }
+
+    body.admin-layout #directoryWorkspace > div:first-child,
+    body.admin-layout #directoryWorkspace > div:first-child > div {
+        flex-wrap: wrap !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    body.admin-layout #searchInput {
         width: 100% !important;
         max-width: 100% !important;
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch;
-    }
-
-    body.admin-layout .sidebar {
-        position: fixed !important;
-        top: 0 !important;
-        left: 0 !important;
-        height: 100vh !important;
-        z-index: 2500 !important;
-        transform: translateX(-100%) !important;
-        transition: transform 0.2s ease !important;
-    }
-
-    body.admin-layout .sidebar.sidebar-open {
-        transform: translateX(0) !important;
-    }
-
-    .mobile-sidebar-btn {
-        display: inline-flex !important;
-        align-items: center;
-        justify-content: center;
-        position: fixed !important;
-        bottom: 1rem !important;
-        left: 1rem !important;
-        width: 2.5rem !important;
-        height: 2.5rem !important;
-        border-radius: 9999px !important;
-        background: #292966 !important;
-        color: #FFFFFF !important;
-        border: none !important;
-        box-shadow: 0 4px 12px rgba(41, 41, 102, 0.25) !important;
-        z-index: 2600 !important;
-        cursor: pointer;
     }
 }
