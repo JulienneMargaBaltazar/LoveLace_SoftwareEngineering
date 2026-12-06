@@ -1,46 +1,59 @@
 function initMobileDrawer() {
-  if (document.getElementById('mobile-drawer-backdrop')) return;
-
   const sidebar = document.querySelector('body.admin-layout .sidebar');
   if (!sidebar) return;
 
-  const topbar = document.createElement('div');
-  topbar.id = 'mobile-topbar';
-  topbar.className = 'mobile-topbar';
+  if (sidebar.dataset.drawerReady === 'true') return;
+  sidebar.dataset.drawerReady = 'true';
 
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.id = 'mobile-drawer-toggle';
-  toggleBtn.className = 'mobile-drawer-toggle';
-  toggleBtn.setAttribute('aria-label', 'Toggle navigation');
-  toggleBtn.textContent = '☰';
+  let backdrop = document.getElementById('mobile-drawer-backdrop');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'mobile-drawer-backdrop';
+    backdrop.className = 'mobile-drawer-backdrop';
+    document.body.appendChild(backdrop);
+  }
 
-  const backdrop = document.createElement('div');
-  backdrop.id = 'mobile-drawer-backdrop';
-  backdrop.className = 'mobile-drawer-backdrop';
+  function isOpen() {
+    return sidebar.classList.contains('drawer-open');
+  }
 
-  topbar.appendChild(toggleBtn);
-  document.body.prepend(topbar);
-  document.body.appendChild(backdrop);
-
-  function setDrawerState(open) {
+  function setDrawer(open) {
     sidebar.classList.toggle('drawer-open', open);
     backdrop.classList.toggle('active', open);
   }
 
-  toggleBtn.addEventListener('click', () => {
-    setDrawerState(!sidebar.classList.contains('drawer-open'));
+  backdrop.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDrawer(false);
   });
 
-  backdrop.addEventListener('click', () => setDrawerState(false));
+  sidebar.addEventListener('click', (e) => {
+    if (e.target.closest('a')) {
+      setDrawer(false);
+    }
+  });
 
-  sidebar.querySelectorAll('a').forEach((link) => {
-    link.addEventListener('click', () => setDrawerState(false));
+  document.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest(
+      '#mobile-drawer-toggle, [data-drawer-toggle], .hamburger, .menu-toggle, .mobile-menu-btn, .sidebar-toggle'
+    );
+
+    if (toggleBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDrawer(!isOpen());
+      return;
+    }
+
+    if (isOpen() && !sidebar.contains(e.target)) {
+      setDrawer(false);
+    }
   });
 
   window.addEventListener('resize', () => {
     if (window.innerWidth > 768) {
-      setDrawerState(false);
+      setDrawer(false);
     }
   });
 }
@@ -99,61 +112,3 @@ if (document.readyState === 'loading') {
 }
 
 document.addEventListener('userLoaded', applyLayoutAndPermissions);
-
-function initMobileDrawer() {
-  if (document.getElementById('mobile-drawer-backdrop')) return;
-
-  const sidebar = document.querySelector('body.admin-layout .sidebar');
-  if (!sidebar) return;
-
-  const toggleBtn =
-    document.getElementById('mobile-drawer-toggle') ||
-    document.querySelector('[data-drawer-toggle], .hamburger, .menu-toggle');
-
-  const backdrop = document.createElement('div');
-  backdrop.id = 'mobile-drawer-backdrop';
-  backdrop.className = 'mobile-drawer-backdrop';
-  document.body.appendChild(backdrop);
-
-  function isDrawerOpen() {
-    return sidebar.classList.contains('drawer-open');
-  }
-
-  function setDrawerState(open) {
-    sidebar.classList.toggle('drawer-open', open);
-    backdrop.classList.toggle('active', open);
-  }
-
-  if (toggleBtn) {
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setDrawerState(!isDrawerOpen());
-    });
-  }
-
-  sidebar.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const link = e.target.closest('a');
-    if (link) {
-      setDrawerState(false);
-    }
-  });
-
-  backdrop.addEventListener('click', (e) => {
-    e.stopPropagation();
-    setDrawerState(false);
-  });
-
-  document.addEventListener('click', (e) => {
-    if (!isDrawerOpen()) return;
-    if (!sidebar.contains(e.target) && (!toggleBtn || !toggleBtn.contains(e.target))) {
-      setDrawerState(false);
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 768) {
-      setDrawerState(false);
-    }
-  });
-}
