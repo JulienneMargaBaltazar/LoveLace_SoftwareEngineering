@@ -2,6 +2,8 @@
 
 Welcome to the central repository for the **HOPE, Inc. Enterprise Resource Planning (ERP)** system. This platform is a collaborative, modular application developed to manage organizational data pipelines, role-based access control layers, user permissions, and structural reporting modules.
 
+##Domain: https://love-lace-software-engineering.vercel.app/
+
 ---
 
 ## 👥 Core Project Team & Roles
