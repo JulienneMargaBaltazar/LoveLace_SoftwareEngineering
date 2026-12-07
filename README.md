@@ -54,7 +54,7 @@ Welcome to the central repository for the **HOPE, Inc. Enterprise Resource Plann
    ```
 
 ---
-### 🔑 Test Accounts & Credentials
+###  Test Accounts & Credentials
 
 Use the credentials below to log in and test the different user roles in the application:
 
